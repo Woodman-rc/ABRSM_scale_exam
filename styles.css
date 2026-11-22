@@ -450,6 +450,13 @@ input[type="radio"] {
   gap: 12px;
 }
 
+.current-animation-status {
+  min-height: 1.2em;
+  margin: 12px 0 -42px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
 .question-counter {
   color: var(--muted);
   font-size: 0.85rem;

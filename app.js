@@ -46,11 +46,8 @@ const state = {
   mode: "all",
   picks: [],
   index: 0,
-  pendingIndex: null,
   completed: {},
-  progressWarning: "",
-  animationTimer: null,
-  animationTimeout: null
+  progressWarning: ""
 };
 
 function readProgress() {
@@ -121,9 +118,20 @@ function makeInitialPicks(grade) {
   return EXAMS[grade].map((question) => randomPick(question));
 }
 
+function makeUnselectedPicks(grade) {
+  return EXAMS[grade].map((question) => ({
+    keys: [],
+    hands: question.hands?.[0] === "both" ? "both" : "",
+    additional: ""
+  }));
+}
+
 function displayedKeys(question, pick) {
   if (pick.keys.length) {
     return `${pick.keys.join(", ")} ${question.quality || ""}`.trim();
+  }
+  if (question.count > 0) {
+    return `Choose ${question.count} ${question.quality || (question.count === 1 ? "key" : "keys")} from ${question.keys.join(", ")}`;
   }
   return question.note || "No key selection";
 }
@@ -145,15 +153,17 @@ function selected(value, current) {
   return value === current ? " selected" : "";
 }
 
-function selectField({ index, field, label, options, value, disabled = false, format = (item) => item }) {
+function selectField({ index, field, label, options, value, placeholder, disabled = false, format = (item) => item }) {
   if (!options.length) return "";
+  const hasValue = Array.isArray(value) ? value.length > 0 : Boolean(value);
   const optionMarkup = options.map((option) => {
     const optionValue = Array.isArray(option) ? option.join("|") : option;
     const currentValue = Array.isArray(value) ? value.join("|") : value;
     return `<option value="${escapeHtml(optionValue)}"${selected(optionValue, currentValue)}>${escapeHtml(format(option))}</option>`;
   }).join("");
+  const placeholderMarkup = hasValue ? "" : `<option value="" selected disabled>${escapeHtml(placeholder)}</option>`;
   return `<label class="field-label">${escapeHtml(label)}
-    <select data-index="${index}" data-field="${field}"${disabled || options.length === 1 ? " disabled" : ""}>${optionMarkup}</select>
+    <select data-index="${index}" data-field="${field}"${disabled || (options.length === 1 && hasValue) ? " disabled" : ""}>${placeholderMarkup}${optionMarkup}</select>
   </label>`;
 }
 
@@ -166,6 +176,7 @@ function fieldsMarkup(index, question, pick) {
       label: question.count > 1 ? "Choose keys" : "Choose key",
       options: choices.keys,
       value: pick.keys,
+      placeholder: "Choose from available keys",
       format: (keys) => `${keys.join(", ")} ${question.quality || ""}`.trim()
     }),
     selectField({
@@ -174,6 +185,7 @@ function fieldsMarkup(index, question, pick) {
       label: "Hand",
       options: choices.hands,
       value: pick.hands,
+      placeholder: "Choose a hand",
       format: (hand) => handLabel(hand)
     }),
     selectField({
@@ -182,6 +194,7 @@ function fieldsMarkup(index, question, pick) {
       label: "Articulation",
       options: choices.additional,
       value: pick.additional,
+      placeholder: "Choose articulation",
       format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
     })
   ];
@@ -241,10 +254,12 @@ function renderSetup() {
     <section class="intro setup-intro">
       <p class="eyebrow">Build your exam</p>
       <h1>Choose how to prepare</h1>
-      <p>Randomize everything, or adjust the question for any row. You can still change questions during the exam.</p>
+      <p>${state.mode === "step"
+        ? "Choose or randomize each question on its exam page."
+        : "Randomize everything, or adjust the question for any row. You can still change questions during the exam."}</p>
     </section>
     <div class="setup-toolbar">
-      <button class="button button-secondary" data-action="random-all">Random all</button>
+      ${state.mode === "all" ? '<button class="button button-secondary" data-action="random-all">Random all</button>' : ""}
       <fieldset class="mode-options">
         <legend>Question flow</legend>
         <label><input type="radio" name="mode" value="all"${state.mode === "all" ? " checked" : ""}> Prepare all questions</label>
@@ -261,8 +276,8 @@ function renderSetup() {
           </div>
           ${done.has(index) ? '<span class="done-label">Done</span>' : ""}
         </div>
-        ${renderQuestionFields(index, question, state.picks[index])}
-        <button class="text-button row-random" data-action="random-row" data-index="${index}">Random this row</button>
+        ${state.mode === "all" ? `${renderQuestionFields(index, question, state.picks[index])}
+        <button class="text-button row-random" data-action="random-row" data-index="${index}">Random this row</button>` : ""}
       </article>`).join("")}
     </section>
     <div class="setup-bottom">
@@ -277,7 +292,6 @@ function questionDisplay(question, pick, index, done) {
       <span class="question-counter">Question ${index + 1} of ${EXAMS[state.grade].length}</span>
       <button class="button button-secondary" data-action="random-current" data-index="${index}">Random this question</button>
     </div>
-    <p class="current-animation-status" role="status" aria-live="polite"></p>
     <h1 class="result-title">${escapeHtml(displayedKeys(question, pick))}</h1>
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
@@ -313,31 +327,11 @@ function sidebar() {
   </aside>`;
 }
 
-function pendingSetup() {
-  if (state.pendingIndex === null) return "";
-  const index = state.pendingIndex;
-  const question = EXAMS[state.grade][index];
-  return `<section id="pending-question" class="pending-card" aria-labelledby="pending-title">
-    <p class="eyebrow">Next question</p>
-    <h2 id="pending-title">${escapeHtml(question.section)}</h2>
-    <p class="row-result pending-result">${escapeHtml(questionSummary(question, state.picks[index], false))}</p>
-    ${renderQuestionFields(index, question, state.picks[index])}
-    <div class="pending-actions">
-      <button class="button button-secondary" data-action="random-pending" data-index="${index}">Random &amp; reveal</button>
-      <button class="button button-primary" data-action="reveal-pending" data-index="${index}">Use selected question</button>
-      <button class="text-button" data-action="cancel-pending">Stay on this question</button>
-    </div>
-    <p class="animation-status" role="status" aria-live="polite"></p>
-  </section>`;
-}
-
 function renderExam() {
   const questions = EXAMS[state.grade];
   const done = gradeProgress(state.grade);
   const question = questions[state.index];
-  const nextButton = state.mode === "step" && state.index < questions.length - 1
-    ? "Configure next scale"
-    : state.index < questions.length - 1 ? "Next scale" : "Finish exam";
+  const nextButton = state.index < questions.length - 1 ? "Next scale" : "Finish exam";
   app.innerHTML = `${renderNotice()}
     <div class="page-top">
       <button class="text-button" data-action="setup">← Question setup</button>
@@ -346,7 +340,6 @@ function renderExam() {
     <div class="exam-layout">
       <div class="exam-main">
         ${questionDisplay(question, state.picks[state.index], state.index, done.has(state.index))}
-        ${pendingSetup()}
         <nav class="exam-navigation" aria-label="Question navigation">
           <button class="button button-secondary" data-action="previous"${state.index === 0 ? " disabled" : ""}>Previous scale</button>
           <button class="button button-primary" data-action="next">${nextButton}</button>
@@ -381,7 +374,7 @@ function render() {
 function updateQuestionSummary(index, container) {
   const question = EXAMS[state.grade][index];
   const pick = state.picks[index];
-  const target = container.querySelector(".row-result, .pending-result");
+  const target = container.querySelector(".row-result");
   if (target) target.textContent = questionSummary(question, pick, false);
   updateFields(index, container);
   const title = container.querySelector(".result-title");
@@ -413,10 +406,6 @@ function updateExamRow(index) {
     const current = app.querySelector("#exam-current");
     if (current) updateQuestionSummary(index, current);
   }
-  if (index === state.pendingIndex) {
-    const pending = app.querySelector("#pending-question");
-    if (pending) updateQuestionSummary(index, pending);
-  }
 }
 
 function updatePickFromSelect(select) {
@@ -428,57 +417,11 @@ function updatePickFromSelect(select) {
   updateExamRow(index);
 }
 
-function clearAnimation() {
-  if (state.animationTimer) clearInterval(state.animationTimer);
-  if (state.animationTimeout) clearTimeout(state.animationTimeout);
-  state.animationTimer = null;
-  state.animationTimeout = null;
-}
-
-function setAnimationStatus(text, index) {
-  const selector = index === state.pendingIndex ? ".animation-status" : ".current-animation-status";
-  const status = app.querySelector(selector);
-  if (status) status.textContent = text;
-}
-
-function animateRandom(index, revealAfter) {
-  clearAnimation();
-  const question = EXAMS[state.grade][index];
-  const status = app.querySelector(".animation-status");
-  if (status) status.textContent = "Shuffling question choices…";
-  state.picks[index] = randomPick(question);
-  updateExamRow(index);
-  state.animationTimer = setInterval(() => {
-    state.picks[index] = randomPick(question);
-    updateExamRow(index);
-  }, 140);
-  state.animationTimeout = setTimeout(() => {
-    clearAnimation();
-    state.picks[index] = randomPick(question);
-    if (revealAfter) {
-      state.index = index;
-      state.pendingIndex = null;
-      render();
-    } else {
-      updateExamRow(index);
-      setAnimationStatus("Question selected.", index);
-    }
-  }, 4000);
-}
-
 function openNext() {
   const last = EXAMS[state.grade].length - 1;
   if (state.index === last) {
-    state.pendingIndex = null;
     state.page = "finished";
     render();
-    return;
-  }
-  if (state.mode === "step") {
-    state.pendingIndex = state.index + 1;
-    render();
-    app.querySelector("#pending-question")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    app.querySelector("#pending-title")?.focus({ preventScroll: true });
     return;
   }
   state.index += 1;
@@ -487,10 +430,15 @@ function openNext() {
 
 function toggleDone(index) {
   const done = gradeProgress(state.grade);
-  if (done.has(index)) done.delete(index);
+  const wasDone = done.has(index);
+  if (wasDone) done.delete(index);
   else done.add(index);
   state.completed[state.grade] = Array.from(done).sort((a, b) => a - b);
   saveProgress();
+  if (state.mode === "step" && !wasDone && index === state.index) {
+    openNext();
+    return;
+  }
   render();
 }
 
@@ -500,8 +448,6 @@ function handleClick(event) {
   const action = button.dataset.action;
   const index = Number(button.dataset.index);
 
-  if (action !== "random-pending" && action !== "random-current") clearAnimation();
-
   if (action === "grade") {
     state.grade = Number(button.dataset.grade);
     state.picks = makeInitialPicks(state.grade);
@@ -510,7 +456,6 @@ function handleClick(event) {
   } else if (action === "home") {
     state.page = "home";
   } else if (action === "setup") {
-    state.pendingIndex = null;
     state.page = "setup";
   } else if (action === "random-all") {
     state.picks = makeInitialPicks(state.grade);
@@ -518,34 +463,18 @@ function handleClick(event) {
     state.picks[index] = randomPick(EXAMS[state.grade][index]);
   } else if (action === "start-exam") {
     state.index = 0;
-    state.pendingIndex = null;
     state.page = "exam";
   } else if (action === "review-exam") {
     state.index = 0;
     state.page = "exam";
   } else if (action === "random-current") {
-    if (state.mode === "step") {
-      animateRandom(state.index, false);
-      return;
-    }
     state.picks[state.index] = randomPick(EXAMS[state.grade][state.index]);
-  } else if (action === "random-pending") {
-    animateRandom(index, true);
-    return;
-  } else if (action === "reveal-pending") {
-    clearAnimation();
-    state.index = index;
-    state.pendingIndex = null;
-  } else if (action === "cancel-pending") {
-    state.pendingIndex = null;
   } else if (action === "previous") {
-    state.pendingIndex = null;
     state.index = Math.max(0, state.index - 1);
   } else if (action === "next") {
     openNext();
     return;
   } else if (action === "jump") {
-    state.pendingIndex = null;
     state.index = index;
   } else if (action === "toggle-done") {
     toggleDone(index);
@@ -566,12 +495,14 @@ app.addEventListener("change", (event) => {
   const target = event.target;
   if (target.matches('input[name="mode"]')) {
     state.mode = target.value;
+    state.picks = state.mode === "step"
+      ? makeUnselectedPicks(state.grade)
+      : makeInitialPicks(state.grade);
+    render();
     return;
   }
   if (target.matches("select[data-field]")) {
-    clearAnimation();
     updatePickFromSelect(target);
-    setAnimationStatus("", Number(target.dataset.index));
   }
 });
 

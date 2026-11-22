@@ -592,47 +592,6 @@ input[type="radio"] {
   margin-top: 14px;
 }
 
-.pending-card {
-  margin-top: 16px;
-  padding: 20px;
-  border: 2px solid #a9ccca;
-  border-radius: 14px;
-  background: #f8fcfc;
-}
-
-.pending-card h2 {
-  margin: 4px 0 8px;
-}
-
-.pending-card .question-fields {
-  margin: 16px 0;
-}
-
-.pending-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.pending-actions .text-button {
-  margin-left: auto;
-}
-
-.animation-status {
-  min-height: 1.3em;
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-
-.current-animation-status {
-  min-height: 1.2em;
-  margin: 12px 0 -42px;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-
 .finished-card {
   max-width: 700px;
   margin: 12vh auto 0;
@@ -819,13 +778,6 @@ input[type="radio"] {
     max-height: 250px;
   }
 
-  .pending-card {
-    order: 2;
-    width: 100%;
-    margin-top: 0;
-    padding: 16px;
-  }
-
   .exam-navigation {
     order: 3;
     width: 100%;
@@ -836,18 +788,6 @@ input[type="radio"] {
     flex: 1;
   }
 
-  .pending-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .pending-actions .button {
-    width: 100%;
-  }
-
-  .pending-actions .text-button {
-    margin-left: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

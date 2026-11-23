@@ -46,7 +46,9 @@ const state = {
   picks: [],
   index: 0,
   completed: {},
-  progressWarning: ""
+  progressWarning: "",
+  animationTimer: null,
+  animationTimeout: null
 };
 
 function readProgress() {
@@ -275,6 +277,7 @@ function questionDisplay(question, pick, index, done) {
       <span class="question-counter">Question ${index + 1} of ${EXAMS[state.grade].length}</span>
       <button class="button button-secondary" data-action="random-current" data-index="${index}">Random this question</button>
     </div>
+    <p class="current-animation-status" role="status" aria-live="polite"></p>
     <h1 class="result-title">${escapeHtml(displayedKeys(question, pick))}</h1>
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
@@ -399,6 +402,43 @@ function updatePickFromSelect(select) {
   updateExamRow(index);
 }
 
+function clearAnimation() {
+  if (state.animationTimer) clearInterval(state.animationTimer);
+  if (state.animationTimeout) clearTimeout(state.animationTimeout);
+  state.animationTimer = null;
+  state.animationTimeout = null;
+  setAnimationStatus("");
+}
+
+function setAnimationStatus(text) {
+  const status = app.querySelector(".current-animation-status");
+  if (status) status.textContent = text;
+}
+
+function animateRandom(index) {
+  clearAnimation();
+  const question = EXAMS[state.grade][index];
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    state.picks[index] = randomPick(question);
+    updateExamRow(index);
+    setAnimationStatus("Question selected.");
+    return;
+  }
+  setAnimationStatus("Shuffling question choices…");
+  state.picks[index] = randomPick(question);
+  updateExamRow(index);
+  state.animationTimer = setInterval(() => {
+    state.picks[index] = randomPick(question);
+    updateExamRow(index);
+  }, 140);
+  state.animationTimeout = setTimeout(() => {
+    clearAnimation();
+    state.picks[index] = randomPick(question);
+    updateExamRow(index);
+    setAnimationStatus("Question selected.");
+  }, 4000);
+}
+
 function openNext() {
   const last = EXAMS[state.grade].length - 1;
   if (state.index === last) {
@@ -426,6 +466,8 @@ function handleClick(event) {
   const action = button.dataset.action;
   const index = Number(button.dataset.index);
 
+  if (action !== "random-current") clearAnimation();
+
   if (action === "grade") {
     state.grade = Number(button.dataset.grade);
     state.picks = makeInitialPicks(state.grade);
@@ -445,7 +487,8 @@ function handleClick(event) {
     state.index = 0;
     state.page = "exam";
   } else if (action === "random-current") {
-    state.picks[state.index] = randomPick(EXAMS[state.grade][state.index]);
+    animateRandom(state.index);
+    return;
   } else if (action === "previous") {
     state.index = Math.max(0, state.index - 1);
   } else if (action === "next") {
@@ -471,6 +514,7 @@ app.addEventListener("click", handleClick);
 app.addEventListener("change", (event) => {
   const target = event.target;
   if (target.matches("select[data-field]")) {
+    clearAnimation();
     updatePickFromSelect(target);
   }
 });

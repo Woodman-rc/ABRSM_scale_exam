@@ -24,12 +24,12 @@ const EXAMS = {
     { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], note: "Starting on B" }
   ],
   6: [
-    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], additional: ["legato", "staccato"] },
-    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], additional: ["legato", "staccato"] },
+    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato", "staccato"] },
+    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato", "staccato"] },
     { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major" },
     { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor" },
-    { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], additional: ["legato", "staccato"], note: "Starting on G#" },
-    { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], additional: ["legato", "staccato"], note: "Starting on B" },
+    { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on G#" },
+    { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on B" },
     { section: "Arpeggios", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"] },
     { section: "Arpeggios", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"] },
     { section: "Dominant seventh", count: 0, keys: ["D", "F", "Ab", "B"], hands: ["both"], note: "In the keys of D, F, Ab and B" },
@@ -102,7 +102,7 @@ function choicesFor(question) {
   return {
     keys: combinations(question.keys || [], question.count || 0),
     hands: (question.hands || []).filter((hand) => hand === "left" || hand === "right"),
-    additional: question.additional || []
+    articulation: question.articulation || []
   };
 }
 
@@ -111,7 +111,7 @@ function randomPick(question) {
   return {
     keys: choices.keys.length ? randomItem(choices.keys) : [],
     hands: question.hands?.[0] === "both" ? "both" : (choices.hands.length ? randomItem(choices.hands) : ""),
-    additional: choices.additional.length ? randomItem(choices.additional) : ""
+    articulation: choices.articulation.length ? randomItem(choices.articulation) : ""
   };
 }
 
@@ -183,10 +183,10 @@ function fieldsMarkup(index, question, pick) {
     }),
     selectField({
       index,
-      field: "additional",
+      field: "articulation",
       label: "Articulation",
-      options: choices.additional,
-      value: pick.additional,
+      options: choices.articulation,
+      value: pick.articulation,
       placeholder: "Choose articulation",
       format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
     })
@@ -196,7 +196,7 @@ function fieldsMarkup(index, question, pick) {
 
 function questionSummary(question, pick, includeSection = true) {
   const keyText = displayedKeys(question, pick);
-  const tags = [pick.additional, handLabel(pick.hands)].filter(Boolean);
+  const tags = [pick.articulation, handLabel(pick.hands)].filter(Boolean);
   return `${includeSection ? `${question.section} · ` : ""}${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
 }
 
@@ -282,7 +282,7 @@ function questionDisplay(question, pick, index, done) {
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
       <span class="result-tag hand-tag">${escapeHtml(handLabel(pick.hands))}</span>
-      <span class="result-tag additional-tag"${pick.additional ? "" : " hidden"}>${escapeHtml(pick.additional ? pick.additional.charAt(0).toUpperCase() + pick.additional.slice(1) : "")}</span>
+      <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "")}</span>
     </div>
     <div class="exam-fields">${fieldsMarkup(index, question, pick)}</div>
     <button class="completion-toggle${done ? " is-done" : ""}" data-action="toggle-done" data-index="${index}" aria-pressed="${done}">
@@ -366,10 +366,10 @@ function updateQuestionSummary(index, container) {
   if (title) title.textContent = displayedKeys(question, pick);
   const hand = container.querySelector(".hand-tag");
   if (hand) hand.textContent = handLabel(pick.hands);
-  const additional = container.querySelector(".additional-tag");
-  if (additional) {
-    additional.textContent = pick.additional ? pick.additional.charAt(0).toUpperCase() + pick.additional.slice(1) : "";
-    additional.hidden = !pick.additional;
+  const articulation = container.querySelector(".articulation-tag");
+  if (articulation) {
+    articulation.textContent = pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "";
+    articulation.hidden = !pick.articulation;
   }
 }
 

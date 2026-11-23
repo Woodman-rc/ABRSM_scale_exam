@@ -127,10 +127,10 @@ function makeInitialPicks(grade) {
 
 function displayedKeys(question, pick) {
   if (pick.keys.length) {
-    return `${pick.keys.join(", ")} ${question.quality || ""}`.trim();
+    return formatMusicText(`${pick.keys.join(", ")} ${question.quality || ""}`.trim());
   }
-  if (question.note) return question.note;
-  return `${question.keys.join(", ")} ${question.quality || ""}`.trim() || "No key selection";
+  if (question.note) return formatMusicText(question.note);
+  return formatMusicText(`${question.keys.join(", ")} ${question.quality || ""}`.trim()) || "No key selection";
 }
 
 function handLabel(hand) {
@@ -147,6 +147,12 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
+}
+
+function formatMusicText(value) {
+  return String(value)
+    .replace(/([A-G])#/g, "$1♯")
+    .replace(/([A-G])b/g, "$1♭");
 }
 
 function selected(value, current) {
@@ -177,7 +183,7 @@ function fieldsMarkup(index, question, pick) {
       options: choices.keys,
       value: pick.keys,
       placeholder: "Choose from available keys",
-      format: (keys) => `${keys.join(", ")} ${question.quality || ""}`.trim()
+      format: (keys) => formatMusicText(`${keys.join(", ")} ${question.quality || ""}`.trim())
     }),
     selectField({
       index,

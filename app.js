@@ -4,8 +4,8 @@ const EXAMS = {
     { section: "Scales (similar motion)", count: 1, keys: ["E", "G"], quality: "minor", hands: ["both"] },
     { section: "Scales (similar motion)", count: 1, keys: ["Bb", "Eb"], quality: "major", hands: ["left", "right"] },
     { section: "Scales (similar motion)", count: 1, keys: ["B", "C"], quality: "minor", hands: ["left", "right"] },
-    { section: "Contrary-motion scale", count: 1, keys: ["E"], quality: "major" },
-    { section: "Chromatic contrary-motion scale", count: 0, keys: ["D"], note: "Starting on D" },
+    { section: "Contrary-motion scale", count: 1, keys: ["E"], quality: "major", hands: ["tonic"] },
+    { section: "Chromatic contrary-motion scale", count: 0, keys: ["D"], hands: ["stated"], note: "Starting on D" },
     { section: "Arpeggios", count: 1, keys: ["D", "A"], quality: "major", hands: ["both"] },
     { section: "Arpeggios", count: 1, keys: ["E", "G"], quality: "minor", hands: ["both"] },
     { section: "Arpeggios", count: 1, keys: ["Bb", "Eb"], quality: "major", hands: ["left", "right"] },
@@ -16,9 +16,9 @@ const EXAMS = {
     { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"] },
     { section: "Staccato scales", count: 1, keys: ["Ab"], quality: "major", hands: ["left", "right"] },
     { section: "Staccato scales", count: 1, keys: ["F"], quality: "minor", hands: ["left", "right"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["Db"], quality: "major" },
-    { section: "Contrary-motion scales", count: 1, keys: ["C#"], quality: "minor" },
-    { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], note: "Starting on F# (left hand) and A# (right hand)" },
+    { section: "Contrary-motion scales", count: 1, keys: ["Db"], quality: "major", hands: ["tonic"] },
+    { section: "Contrary-motion scales", count: 1, keys: ["C#"], quality: "minor" , hands: ["tonic"] },
+    { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], note: "Starting on F# (left hand) and A# (right hand)" },
     { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"] },
     { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"] },
     { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], note: "Starting on B" }
@@ -26,8 +26,8 @@ const EXAMS = {
   6: [
     { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato", "staccato"] },
     { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato", "staccato"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major" },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor" },
+    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["tonic"] },
+    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["tonic"] },
     { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on G#" },
     { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on B" },
     { section: "Arpeggios", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"] },
@@ -131,6 +131,9 @@ function displayedKeys(question, pick) {
 
 function handLabel(hand) {
   if (hand === "both") return "Hands together";
+  if (hand === "tonic") return "Hands starting on the tonic (unison)";
+  if (hand === "stated") return "Hands starting on the stated note (unison)";
+  if (hand === "third") return "Hands starting a major third apart";
   if (hand === "left") return "Left hand";
   if (hand === "right") return "Right hand";
   return "";

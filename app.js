@@ -128,10 +128,8 @@ function displayedKeys(question, pick) {
   if (pick.keys.length) {
     return `${pick.keys.join(", ")} ${question.quality || ""}`.trim();
   }
-  if (question.count > 0) {
-    return `Choose ${question.count} ${question.quality || (question.count === 1 ? "key" : "keys")} from ${question.keys.join(", ")}`;
-  }
-  return question.note || "No key selection";
+  if (question.note) return question.note;
+  return `${question.keys.join(", ")} ${question.quality || ""}`.trim() || "No key selection";
 }
 
 function handLabel(hand) {

@@ -43,13 +43,10 @@ const app = document.querySelector("#app");
 const state = {
   page: "home",
   grade: null,
-  mode: "all",
   picks: [],
   index: 0,
   completed: {},
-  progressWarning: "",
-  animationTimer: null,
-  animationTimeout: null
+  progressWarning: ""
 };
 
 function readProgress() {
@@ -118,14 +115,6 @@ function randomPick(question) {
 
 function makeInitialPicks(grade) {
   return EXAMS[grade].map((question) => randomPick(question));
-}
-
-function makeUnselectedPicks(grade) {
-  return EXAMS[grade].map((question) => ({
-    keys: [],
-    hands: question.hands?.[0] === "both" ? "both" : "",
-    additional: ""
-  }));
 }
 
 function displayedKeys(question, pick) {
@@ -254,19 +243,14 @@ function renderSetup() {
       <span class="grade-pill">Grade ${state.grade}</span>
     </div>
     <section class="intro setup-intro">
-      <p class="eyebrow">Build your exam</p>
-      <h1>Choose how to prepare</h1>
-      <p>${state.mode === "step"
-        ? "Choose or randomize each question on its exam page."
-        : "Randomize everything, or adjust the question for any row. You can still change questions during the exam."}</p>
+      <h1>Build your exam</h1>
     </section>
     <div class="setup-toolbar">
-      ${state.mode === "all" ? '<button class="button button-secondary" data-action="random-all">Random all</button>' : ""}
-      <fieldset class="mode-options">
-        <legend>Question flow</legend>
-        <label><input type="radio" name="mode" value="all"${state.mode === "all" ? " checked" : ""}> Prepare all questions</label>
-        <label><input type="radio" name="mode" value="step"${state.mode === "step" ? " checked" : ""}> Choose one at a time</label>
-      </fieldset>
+      <div class="setup-actions">
+        <button class="button button-secondary" data-action="random-all">Random all</button>
+        <button class="button button-primary" data-action="start-exam">Start exam</button>
+        <button class="text-button danger-button" data-action="clear-progress">Clear saved progress for Grade ${state.grade}</button>
+      </div>
     </div>
     <section class="question-list" aria-label="Exam questions">
       ${questions.map((question, index) => `<article class="row-card">
@@ -278,14 +262,11 @@ function renderSetup() {
           </div>
           ${done.has(index) ? '<span class="done-label">Done</span>' : ""}
         </div>
-        ${state.mode === "all" ? `${renderQuestionFields(index, question, state.picks[index])}
-        <button class="text-button row-random" data-action="random-row" data-index="${index}">Random this row</button>` : ""}
+        ${renderQuestionFields(index, question, state.picks[index])}
+        <button class="text-button row-random" data-action="random-row" data-index="${index}">Random this row</button>
       </article>`).join("")}
     </section>
-    <div class="setup-bottom">
-      <button class="button button-primary" data-action="start-exam">Start exam</button>
-      <button class="text-button danger-button" data-action="clear-progress">Clear saved progress for Grade ${state.grade}</button>
-    </div>`;
+    `;
 }
 
 function questionDisplay(question, pick, index, done) {
@@ -294,7 +275,6 @@ function questionDisplay(question, pick, index, done) {
       <span class="question-counter">Question ${index + 1} of ${EXAMS[state.grade].length}</span>
       <button class="button button-secondary" data-action="random-current" data-index="${index}">Random this question</button>
     </div>
-    <p class="current-animation-status" role="status" aria-live="polite"></p>
     <h1 class="result-title">${escapeHtml(displayedKeys(question, pick))}</h1>
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
@@ -315,12 +295,11 @@ function sidebar() {
     <h2>Questions</h2>
     <ol>
       ${questions.map((question, index) => {
-        const answer = state.mode === "all" || index <= state.index;
         const active = index === state.index;
-        const summary = answer ? questionSummary(question, state.picks[index], false) : "Question not revealed";
+        const summary = questionSummary(question, state.picks[index], false);
         const label = `${question.section}: ${summary}${done.has(index) ? ", completed" : ""}`;
         return `<li>
-          <button class="sidebar-question${active ? " is-current" : ""}${done.has(index) ? " is-done" : ""}" data-action="jump" data-index="${index}"${state.mode === "step" && index > state.index ? " disabled" : ""} aria-current="${active ? "step" : "false"}">
+          <button class="sidebar-question${active ? " is-current" : ""}${done.has(index) ? " is-done" : ""}" data-action="jump" data-index="${index}" aria-current="${active ? "step" : "false"}">
             <span class="sidebar-number">${index + 1}</span>
             <span class="sidebar-text">${escapeHtml(label)}</span>
           </button>
@@ -420,43 +399,6 @@ function updatePickFromSelect(select) {
   updateExamRow(index);
 }
 
-function clearAnimation() {
-  if (state.animationTimer) clearInterval(state.animationTimer);
-  if (state.animationTimeout) clearTimeout(state.animationTimeout);
-  state.animationTimer = null;
-  state.animationTimeout = null;
-  setAnimationStatus("");
-}
-
-function setAnimationStatus(text) {
-  const status = app.querySelector(".current-animation-status");
-  if (status) status.textContent = text;
-}
-
-function animateRandom(index) {
-  clearAnimation();
-  const question = EXAMS[state.grade][index];
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    state.picks[index] = randomPick(question);
-    updateExamRow(index);
-    setAnimationStatus("Question selected.");
-    return;
-  }
-  setAnimationStatus("Shuffling question choices…");
-  state.picks[index] = randomPick(question);
-  updateExamRow(index);
-  state.animationTimer = setInterval(() => {
-    state.picks[index] = randomPick(question);
-    updateExamRow(index);
-  }, 140);
-  state.animationTimeout = setTimeout(() => {
-    clearAnimation();
-    state.picks[index] = randomPick(question);
-    updateExamRow(index);
-    setAnimationStatus("Question selected.");
-  }, 4000);
-}
-
 function openNext() {
   const last = EXAMS[state.grade].length - 1;
   if (state.index === last) {
@@ -475,10 +417,6 @@ function toggleDone(index) {
   else done.add(index);
   state.completed[state.grade] = Array.from(done).sort((a, b) => a - b);
   saveProgress();
-  if (state.mode === "step" && !wasDone && index === state.index) {
-    openNext();
-    return;
-  }
   render();
 }
 
@@ -488,12 +426,9 @@ function handleClick(event) {
   const action = button.dataset.action;
   const index = Number(button.dataset.index);
 
-  if (action !== "random-current") clearAnimation();
-
   if (action === "grade") {
     state.grade = Number(button.dataset.grade);
     state.picks = makeInitialPicks(state.grade);
-    state.mode = "all";
     state.page = "setup";
   } else if (action === "home") {
     state.page = "home";
@@ -510,10 +445,6 @@ function handleClick(event) {
     state.index = 0;
     state.page = "exam";
   } else if (action === "random-current") {
-    if (state.mode === "step") {
-      animateRandom(state.index);
-      return;
-    }
     state.picks[state.index] = randomPick(EXAMS[state.grade][state.index]);
   } else if (action === "previous") {
     state.index = Math.max(0, state.index - 1);
@@ -539,16 +470,7 @@ function handleClick(event) {
 app.addEventListener("click", handleClick);
 app.addEventListener("change", (event) => {
   const target = event.target;
-  if (target.matches('input[name="mode"]')) {
-    state.mode = target.value;
-    state.picks = state.mode === "step"
-      ? makeUnselectedPicks(state.grade)
-      : makeInitialPicks(state.grade);
-    render();
-    return;
-  }
   if (target.matches("select[data-field]")) {
-    clearAnimation();
     updatePickFromSelect(target);
   }
 });

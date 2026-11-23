@@ -8,6 +8,6 @@ Download the repository as a ZIP using GitHub's **Code → Download ZIP**, then 
 
 Do not download `index.html` by itself: it needs `app.js` and `styles.css` alongside it to work. No build step, dependencies, or server are required.
 
-Choose a grade, prepare all questions or choose one at a time, then start the exam. In one-at-a-time mode, choose or randomize each question on its exam page; marking a question done advances to the next one.
+Choose a grade, prepare all questions, then start the exam. You can randomize or adjust questions before starting, and mark questions done as you work through the exam.
 
 Questions marked done are saved in this browser using local storage. This is device-local progress, not a shared or server-side database. Use the clear-progress button on the grade setup page to remove saved progress for that grade.

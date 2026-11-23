@@ -4,7 +4,7 @@ const EXAMS = {
     { section: "Scales (similar motion)", count: 1, keys: ["E", "G"], quality: "minor", hands: ["both"] },
     { section: "Scales (similar motion)", count: 1, keys: ["Bb", "Eb"], quality: "major", hands: ["left", "right"] },
     { section: "Scales (similar motion)", count: 1, keys: ["B", "C"], quality: "minor", hands: ["left", "right"] },
-    { section: "Contrary-motion scale", count: 1, keys: ["E"], quality: "major", hands: ["tonic"] },
+    { section: "Contrary-motion scale", count: 0, keys: ["E"], quality: "major", hands: ["tonic"] },
     { section: "Chromatic contrary-motion scale", count: 0, keys: ["D"], hands: ["stated"], note: "Starting on D" },
     { section: "Arpeggios", count: 1, keys: ["D", "A"], quality: "major", hands: ["both"] },
     { section: "Arpeggios", count: 1, keys: ["E", "G"], quality: "minor", hands: ["both"] },
@@ -14,10 +14,10 @@ const EXAMS = {
   5: [
     { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "majors", hands: ["both"] },
     { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"] },
-    { section: "Staccato scales", count: 1, keys: ["Ab"], quality: "major", hands: ["left", "right"] },
-    { section: "Staccato scales", count: 1, keys: ["F"], quality: "minor", hands: ["left", "right"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["Db"], quality: "major", hands: ["tonic"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["C#"], quality: "minor" , hands: ["tonic"] },
+    { section: "Staccato scales", count: 0, keys: ["Ab"], quality: "major", hands: ["left", "right"] },
+    { section: "Staccato scales", count: 0, keys: ["F"], quality: "minor", hands: ["left", "right"] },
+    { section: "Contrary-motion scales", count: 0, keys: ["Db"], quality: "major", hands: ["tonic"] },
+    { section: "Contrary-motion scales", count: 0, keys: ["C#"], quality: "minor" , hands: ["tonic"] },
     { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], note: "Starting on F# (left hand) and A# (right hand)" },
     { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"] },
     { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"] },
@@ -110,7 +110,7 @@ function randomPick(question) {
   const choices = choicesFor(question);
   return {
     keys: choices.keys.length ? randomItem(choices.keys) : [],
-    hands: question.hands?.[0] === "both" ? "both" : (choices.hands.length ? randomItem(choices.hands) : ""),
+    hands: choices.hands.length ? randomItem(choices.hands) : (question.hands?.[0] || ""),
     articulation: choices.articulation.length ? randomItem(choices.articulation) : ""
   };
 }

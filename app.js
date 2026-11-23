@@ -106,6 +106,11 @@ function choicesFor(question) {
   };
 }
 
+function hasShuffleOptions(question) {
+  const choices = choicesFor(question);
+  return choices.keys.length > 1 || choices.hands.length > 1 || choices.articulation.length > 1;
+}
+
 function randomPick(question) {
   const choices = choicesFor(question);
   return {
@@ -278,7 +283,7 @@ function questionDisplay(question, pick, index, done) {
   return `<section id="exam-current" class="exam-question">
     <div class="exam-question-top">
       <span class="question-counter">Question ${index + 1} of ${EXAMS[state.grade].length}</span>
-      <button class="button button-secondary" data-action="random-current" data-index="${index}">Random this question</button>
+      <button class="button button-secondary" data-action="random-current" data-index="${index}"${hasShuffleOptions(question) ? "" : " disabled"}>Random this question</button>
     </div>
     <p class="current-animation-status" role="status" aria-live="polite"></p>
     <h1 class="result-title">${escapeHtml(displayedKeys(question, pick))}</h1>

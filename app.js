@@ -12,29 +12,29 @@ const EXAMS = {
     { section: "Arpeggios", count: 1, keys: ["B", "C"], quality: "minor", hands: ["left", "right"] }
   ],
   5: [
-    { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "majors", hands: ["both"] },
-    { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"] },
-    { section: "Staccato scales", count: 0, keys: ["Ab"], quality: "major", hands: ["left", "right"] },
-    { section: "Staccato scales", count: 0, keys: ["F"], quality: "minor", hands: ["left", "right"] },
-    { section: "Contrary-motion scales", count: 0, keys: ["Db"], quality: "major", hands: ["tonic"] },
-    { section: "Contrary-motion scales", count: 0, keys: ["C#"], quality: "minor" , hands: ["tonic"] },
-    { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], note: "Starting on F# (left hand) and A# (right hand)" },
-    { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"] },
-    { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"] },
-    { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], note: "Starting on B" }
+    { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
+    { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
+    { section: "Staccato scales", count: 0, keys: ["Ab"], quality: "major", hands: ["left", "right"], articulation: ["staccato"] },
+    { section: "Staccato scales", count: 0, keys: ["F"], quality: "minor", hands: ["left", "right"], articulation: ["staccato"] },
+    { section: "Contrary-motion scales", count: 0, keys: ["Db"], quality: "major", hands: ["tonic"], articulation: ["legato"] },
+    { section: "Contrary-motion scales", count: 0, keys: ["C#"], quality: "minor" , hands: ["tonic"], articulation: ["legato"] },
+    { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], articulation: ["legato"] , note: "Starting on F# (left hand) and A# (right hand)" },
+    { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
+    { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
+    { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], articulation: ["legato"] , note: "Starting on B" }
   ],
   6: [
     { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato", "staccato"] },
     { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato", "staccato"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["tonic"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["tonic"] },
+    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["tonic"], articulation: ["legato"] },
+    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["tonic"], articulation: ["legato"] },
     { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on G#" },
     { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on B" },
-    { section: "Arpeggios", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"] },
-    { section: "Arpeggios", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"] },
-    { section: "Dominant seventh", count: 0, keys: ["D", "F", "Ab", "B"], hands: ["both"], note: "In the keys of D, F, Ab and B" },
-    { section: "Diminished seventh", count: 0, keys: ["G#"], hands: ["both"], note: "Starting on G#" },
-    { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["both"], note: "Starting on B" }
+    { section: "Arpeggios", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato"] },
+    { section: "Arpeggios", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato"] },
+    { section: "Dominant seventh", count: 0, keys: ["D", "F", "Ab", "B"], hands: ["both"], articulation: ["legato"] , note: "In the keys of D, F, Ab and B" },
+    { section: "Diminished seventh", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato"] , note: "Starting on G#" },
+    { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato"] , note: "Starting on B" }
   ]
 };
 
@@ -99,10 +99,11 @@ function combinations(items, count) {
 }
 
 function choicesFor(question) {
+  const articulations = question.articulation || [];
   return {
     keys: combinations(question.keys || [], question.count || 0),
     hands: (question.hands || []).filter((hand) => hand === "left" || hand === "right"),
-    articulation: question.articulation || []
+    articulation: articulations.length > 1 ? articulations : []
   };
 }
 
@@ -116,7 +117,7 @@ function randomPick(question) {
   return {
     keys: choices.keys.length ? randomItem(choices.keys) : [],
     hands: choices.hands.length ? randomItem(choices.hands) : (question.hands?.[0] || ""),
-    articulation: choices.articulation.length ? randomItem(choices.articulation) : ""
+    articulation: choices.articulation.length ? randomItem(choices.articulation) : (question.articulation?.[0] || "")
   };
 }
 

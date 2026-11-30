@@ -12,13 +12,13 @@ const EXAMS = {
     { section: "Arpeggios", count: 1, keys: ["B", "C"], quality: "minor", hands: ["left", "right"] }
   ],
   5: [
-    { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
-    { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
+    { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "major", hands: ["both"], articulation: ["legato"] },
+    { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minor", hands: ["both"], articulation: ["legato"] },
     { section: "Staccato scales", count: 0, variants: [{ key: "Ab", quality: "major" }, { key: "F", quality: "minor" }], hands: ["left", "right"], articulation: ["staccato"] },
     { section: "Contrary-motion scales", count: 0, variants: [{ key: "Db", quality: "major" }, { key: "C#", quality: "minor" }], hands: ["tonic"], articulation: ["legato"] },
     { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], articulation: ["legato"] , note: "Starting on F# (left hand) and A# (right hand)" },
-    { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
-    { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
+    { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "major", hands: ["both"], articulation: ["legato"] },
+    { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minor", hands: ["both"], articulation: ["legato"] },
     { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], articulation: ["legato"] , note: "Starting on B" }
   ],
   6: [
@@ -36,6 +36,17 @@ const EXAMS = {
 };
 
 const STORAGE_KEY = "abrsm-scale-exam-progress-v1";
+const GRADE_COUNT = 8;
+
+const HAND_LABELS = {
+  both: "Hands together",
+  tonic: "Hands starting on the tonic (unison)",
+  stated: "Hands starting on the stated note (unison)",
+  third: "Hands starting a major third apart",
+  left: "Left hand",
+  right: "Right hand"
+};
+
 const app = document.querySelector("#app");
 const state = {
   page: "home",
@@ -47,6 +58,31 @@ const state = {
   animationTimer: null,
   animationTimeout: null
 };
+
+function validateExamData() {
+  for (const [grade, questions] of Object.entries(EXAMS)) {
+    if (!Array.isArray(questions) || questions.length === 0) {
+      throw new Error(`Grade ${grade} has no questions.`);
+    }
+
+    questions.forEach((question, index) => {
+      const label = `Grade ${grade}, question ${index + 1}`;
+      if (!question.section) throw new Error(`${label} is missing a section.`);
+      if (!Array.isArray(question.keys) && !Array.isArray(question.variants)) {
+        throw new Error(`${label} must provide keys or variants.`);
+      }
+      if (!Array.isArray(question.hands) || question.hands.length === 0) {
+        throw new Error(`${label} is missing hands.`);
+      }
+      if (Array.isArray(question.keys) && question.count > question.keys.length) {
+        throw new Error(`${label} selects ${question.count} keys from only ${question.keys.length}.`);
+      }
+      if (Array.isArray(question.variants) && question.variants.length === 0) {
+        throw new Error(`${label} has an empty variants list.`);
+      }
+    });
+  }
+}
 
 function readProgress() {
   try {
@@ -142,13 +178,15 @@ function displayedKeys(question, pick) {
 }
 
 function handLabel(hand) {
-  if (hand === "both") return "Hands together";
-  if (hand === "tonic") return "Hands starting on the tonic (unison)";
-  if (hand === "stated") return "Hands starting on the stated note (unison)";
-  if (hand === "third") return "Hands starting a major third apart";
-  if (hand === "left") return "Left hand";
-  if (hand === "right") return "Right hand";
-  return "";
+  return HAND_LABELS[hand] || "";
+}
+
+function titleCase(value) {
+  return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : "";
+}
+
+function minorLabel(minorType) {
+  return minorType ? `${titleCase(minorType)} minor` : "";
 }
 
 function escapeHtml(value) {
@@ -221,7 +259,7 @@ function fieldsMarkup(index, question, pick) {
       options: choices.articulation,
       value: pick.articulation,
       placeholder: "Choose articulation",
-      format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
+      format: titleCase
     }),
     selectField({
       index,
@@ -230,7 +268,7 @@ function fieldsMarkup(index, question, pick) {
       options: choices.minorTypes,
       value: pick.minorType,
       placeholder: "Choose minor form",
-      format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
+      format: titleCase
     })
   ];
   return fields.filter(Boolean).join("");
@@ -238,9 +276,9 @@ function fieldsMarkup(index, question, pick) {
 
 function questionSummary(question, pick, includeSection = true) {
   const keyText = displayedKeys(question, pick);
-  const minorLabel = pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "";
-  const tags = [pick.articulation, handLabel(pick.hands), minorLabel].filter(Boolean);
-  return `${includeSection ? `${question.section} · ` : ""}${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
+  const tags = [pick.articulation, handLabel(pick.hands), minorLabel(pick.minorType)].filter(Boolean);
+  const sectionText = includeSection ? `${question.section} · ` : "";
+  return `${sectionText}${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
 }
 
 function renderNotice() {
@@ -250,7 +288,7 @@ function renderNotice() {
 }
 
 function renderHome() {
-  const grades = Array.from({ length: 8 }, (_, i) => i + 1);
+  const grades = Array.from({ length: GRADE_COUNT }, (_, i) => i + 1);
   app.innerHTML = `${renderNotice()}
     <section class="intro">
       <p class="eyebrow">ABRSM piano</p>
@@ -325,8 +363,8 @@ function questionDisplay(question, pick, index, done) {
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
       <span class="result-tag hand-tag">${escapeHtml(handLabel(pick.hands))}</span>
-      <span class="result-tag minor-type-tag"${pick.minorType ? "" : " hidden"}>${escapeHtml(pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "")}</span>
-      <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "")}</span>
+      <span class="result-tag minor-type-tag"${pick.minorType ? "" : " hidden"}>${escapeHtml(minorLabel(pick.minorType))}</span>
+      <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(titleCase(pick.articulation))}</span>
     </div>
     <div class="exam-fields">${fieldsMarkup(index, question, pick)}</div>
     <button class="completion-toggle${done ? " is-done" : ""}" data-action="toggle-done" data-index="${index}" aria-pressed="${done}">
@@ -412,12 +450,12 @@ function updateQuestionSummary(index, container) {
   if (hand) hand.textContent = handLabel(pick.hands);
   const minorType = container.querySelector(".minor-type-tag");
   if (minorType) {
-    minorType.textContent = pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "";
+    minorType.textContent = minorLabel(pick.minorType);
     minorType.hidden = !pick.minorType;
   }
   const articulation = container.querySelector(".articulation-tag");
   if (articulation) {
-    articulation.textContent = pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "";
+    articulation.textContent = titleCase(pick.articulation);
     articulation.hidden = !pick.articulation;
   }
 }
@@ -570,5 +608,6 @@ app.addEventListener("change", (event) => {
   }
 });
 
+validateExamData();
 readProgress();
 render();

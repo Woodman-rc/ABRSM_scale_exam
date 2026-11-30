@@ -14,27 +14,24 @@ const EXAMS = {
   5: [
     { section: "Scales (similar motion)", count: 2, keys: ["A", "E", "B", "F#", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
     { section: "Scales (similar motion)", count: 2, keys: ["F#", "C#", "G#", "Eb", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
-    { section: "Staccato scales", count: 0, keys: ["Ab"], quality: "major", hands: ["left", "right"], articulation: ["staccato"] },
-    { section: "Staccato scales", count: 0, keys: ["F"], quality: "minor", hands: ["left", "right"], articulation: ["staccato"] },
-    { section: "Contrary-motion scales", count: 0, keys: ["Db"], quality: "major", hands: ["tonic"], articulation: ["legato"] },
-    { section: "Contrary-motion scales", count: 0, keys: ["C#"], quality: "minor" , hands: ["tonic"], articulation: ["legato"] },
+    { section: "Staccato scales", count: 0, variants: [{ key: "Ab", quality: "major" }, { key: "F", quality: "minor" }], hands: ["left", "right"], articulation: ["staccato"] },
+    { section: "Contrary-motion scales", count: 0, variants: [{ key: "Db", quality: "major" }, { key: "C#", quality: "minor" }], hands: ["tonic"], articulation: ["legato"] },
     { section: "Chromatic contrary-motion scale", count: 0, keys: ["F#", "A#"], hands: ["third"], articulation: ["legato"] , note: "Starting on F# (left hand) and A# (right hand)" },
     { section: "Arpeggios", count: 2, keys: ["A", "E", "B", "F#", "Ab", "Db"], quality: "majors", hands: ["both"], articulation: ["legato"] },
     { section: "Arpeggios", count: 2, keys: ["F#", "C#", "G#", "Eb", "F", "Bb"], quality: "minors", hands: ["both"], articulation: ["legato"] },
     { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["left", "right"], articulation: ["legato"] , note: "Starting on B" }
   ],
   6: [
-    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato", "staccato"] },
-    { section: "Scales (similar motion)", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato", "staccato"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["tonic"], articulation: ["legato"] },
-    { section: "Contrary-motion scales", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["tonic"], articulation: ["legato"] },
-    { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on G#" },
-    { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on B" },
-    { section: "Arpeggios", count: 1, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato"] },
-    { section: "Arpeggios", count: 1, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato"] },
-    { section: "Dominant seventh", count: 0, keys: ["D", "F", "Ab", "B"], hands: ["both"], articulation: ["legato"] , note: "In the keys of D, F, Ab and B" },
-    { section: "Diminished seventh", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato"] , note: "Starting on G#" },
-    { section: "Diminished seventh", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato"] , note: "Starting on B" }
+    { section: "Scales (similar motion)", count: 2, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato", "staccato"], minorType: "na" },
+    { section: "Scales (similar motion)", count: 2, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato", "staccato"], minorType: ["harmonic", "melodic"] },
+    { section: "Contrary-motion scales", count: 2, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["tonic"], articulation: ["legato"], minorType: "na" },
+    { section: "Contrary-motion scales", count: 2, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["tonic"], articulation: ["legato"], minorType: "na" },
+    { section: "Chromatic scales (similar motion)", count: 0, keys: ["G#"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on G#", minorType: "na" },
+    { section: "Chromatic scales (similar motion)", count: 0, keys: ["B"], hands: ["both"], articulation: ["legato", "staccato"], note: "Starting on B", minorType: "na" },
+    { section: "Arpeggios", count: 2, keys: ["D", "F", "Ab", "B"], quality: "major", hands: ["both"], articulation: ["legato"], minorType: "na" },
+    { section: "Arpeggios", count: 2, keys: ["D", "F", "G#", "B"], quality: "minor", hands: ["both"], articulation: ["legato"], minorType: "na" },
+    { section: "Dominant seventh", count: 2, keys: ["D", "F", "Ab", "B"], hands: ["both"], articulation: ["legato"], note: "In the keys of D, F, Ab and B", minorType: "na" },
+    { section: "Diminished seventh", count: 0, variants: [{ key: "G#" }, { key: "B" }], hands: ["both"], articulation: ["legato"], minorType: "na" }
   ]
 };
 
@@ -100,24 +97,30 @@ function combinations(items, count) {
 
 function choicesFor(question) {
   const articulations = question.articulation || [];
+  const minorTypes = Array.isArray(question.minorType) ? question.minorType : [];
   return {
     keys: combinations(question.keys || [], question.count || 0),
+    variants: question.variants || [],
     hands: (question.hands || []).filter((hand) => hand === "left" || hand === "right"),
-    articulation: articulations.length > 1 ? articulations : []
+    articulation: articulations.length > 1 ? articulations : [],
+    minorTypes
   };
 }
 
 function hasShuffleOptions(question) {
   const choices = choicesFor(question);
-  return choices.keys.length > 1 || choices.hands.length > 1 || choices.articulation.length > 1;
+  return choices.keys.length > 1 || choices.variants.length > 1 || choices.hands.length > 1 || choices.articulation.length > 1 || choices.minorTypes.length > 1;
 }
 
 function randomPick(question) {
   const choices = choicesFor(question);
+  const variantIndex = choices.variants.length ? Math.floor(Math.random() * choices.variants.length) : -1;
   return {
     keys: choices.keys.length ? randomItem(choices.keys) : [],
+    variantIndex,
     hands: choices.hands.length ? randomItem(choices.hands) : (question.hands?.[0] || ""),
-    articulation: choices.articulation.length ? randomItem(choices.articulation) : (question.articulation?.[0] || "")
+    articulation: choices.articulation.length ? randomItem(choices.articulation) : (question.articulation?.[0] || ""),
+    minorType: choices.minorTypes.length ? randomItem(choices.minorTypes) : ""
   };
 }
 
@@ -126,6 +129,11 @@ function makeInitialPicks(grade) {
 }
 
 function displayedKeys(question, pick) {
+  if (pick.variantIndex >= 0) {
+    const variant = question.variants[pick.variantIndex];
+    if (!variant) return "No key selection";
+    return formatMusicText(`${variant.key}${variant.quality ? ` ${variant.quality}` : ""}`.trim());
+  }
   if (pick.keys.length) {
     return formatMusicText(`${pick.keys.join(", ")} ${question.quality || ""}`.trim());
   }
@@ -178,6 +186,18 @@ function fieldsMarkup(index, question, pick) {
   const fields = [
     selectField({
       index,
+      field: "variantIndex",
+      label: "Question",
+      options: choices.variants.map((variant, variantIndex) => variantIndex),
+      value: pick.variantIndex,
+      placeholder: "Choose a question",
+      format: (variantIndex) => {
+        const variant = choices.variants[variantIndex];
+        return formatMusicText(`${variant.key}${variant.quality ? ` ${variant.quality}` : ""}`.trim());
+      }
+    }),
+    selectField({
+      index,
       field: "keys",
       label: question.count > 1 ? "Choose keys" : "Choose key",
       options: choices.keys,
@@ -202,6 +222,15 @@ function fieldsMarkup(index, question, pick) {
       value: pick.articulation,
       placeholder: "Choose articulation",
       format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
+    }),
+    selectField({
+      index,
+      field: "minorType",
+      label: "Minor form",
+      options: choices.minorTypes,
+      value: pick.minorType,
+      placeholder: "Choose minor form",
+      format: (item) => item.charAt(0).toUpperCase() + item.slice(1)
     })
   ];
   return fields.filter(Boolean).join("");
@@ -209,7 +238,8 @@ function fieldsMarkup(index, question, pick) {
 
 function questionSummary(question, pick, includeSection = true) {
   const keyText = displayedKeys(question, pick);
-  const tags = [pick.articulation, handLabel(pick.hands)].filter(Boolean);
+  const minorLabel = pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "";
+  const tags = [pick.articulation, handLabel(pick.hands), minorLabel].filter(Boolean);
   return `${includeSection ? `${question.section} · ` : ""}${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
 }
 
@@ -295,6 +325,7 @@ function questionDisplay(question, pick, index, done) {
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
       <span class="result-tag hand-tag">${escapeHtml(handLabel(pick.hands))}</span>
+      <span class="result-tag minor-type-tag"${pick.minorType ? "" : " hidden"}>${escapeHtml(pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "")}</span>
       <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "")}</span>
     </div>
     <div class="exam-fields">${fieldsMarkup(index, question, pick)}</div>
@@ -379,6 +410,11 @@ function updateQuestionSummary(index, container) {
   if (title) title.textContent = displayedKeys(question, pick);
   const hand = container.querySelector(".hand-tag");
   if (hand) hand.textContent = handLabel(pick.hands);
+  const minorType = container.querySelector(".minor-type-tag");
+  if (minorType) {
+    minorType.textContent = pick.minorType ? `${pick.minorType.charAt(0).toUpperCase()}${pick.minorType.slice(1)} minor` : "";
+    minorType.hidden = !pick.minorType;
+  }
   const articulation = container.querySelector(".articulation-tag");
   if (articulation) {
     articulation.textContent = pick.articulation ? pick.articulation.charAt(0).toUpperCase() + pick.articulation.slice(1) : "";
@@ -410,7 +446,9 @@ function updatePickFromSelect(select) {
   const index = Number(select.dataset.index);
   const field = select.dataset.field;
   const raw = select.value;
-  state.picks[index][field] = field === "keys" ? (raw ? raw.split("|") : []) : raw;
+  if (field === "keys") state.picks[index][field] = raw ? raw.split("|") : [];
+  else if (field === "variantIndex") state.picks[index][field] = raw === "" ? -1 : Number(raw);
+  else state.picks[index][field] = raw;
   updateSetupRow(index);
   updateExamRow(index);
 }

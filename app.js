@@ -35,7 +35,6 @@ const EXAMS = {
   ]
 };
 
-const STORAGE_KEY = "abrsm-scale-exam-progress-v1";
 const GRADE_COUNT = 8;
 
 const HAND_LABELS = {
@@ -53,7 +52,16 @@ const state = {
   grade: null,
   picks: [],
   index: 0,
-  completed: {},
+  user: null,
+  students: [],
+  studentId: null,
+  records: [],
+  attemptId: null,
+  attemptGrade: null,
+  reviewOnly: false,
+  busy: false,
+  recordSort: "date",
+  notice: "",
   progressWarning: "",
   animationTimer: null,
   animationTimeout: null
@@ -84,31 +92,108 @@ function validateExamData() {
   }
 }
 
-function readProgress() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    state.completed = saved ? JSON.parse(saved) : {};
-    if (!state.completed || typeof state.completed !== "object" || Array.isArray(state.completed)) {
-      state.completed = {};
-      state.progressWarning = "Saved progress could not be read. New progress will be saved if browser storage is available.";
-    }
-  } catch {
-    state.completed = {};
-    state.progressWarning = "Progress storage is unavailable. You can still use the practice questions.";
-  }
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "The request could not be completed.");
+  return result;
 }
 
-function saveProgress() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.completed));
-    state.progressWarning = "";
-  } catch {
-    state.progressWarning = "Progress could not be saved in this browser.";
-  }
+function showNotice(message) {
+  state.notice = message;
+  render();
+}
+
+function scenarioId(question, pick) {
+  return JSON.stringify({
+    section: question.section,
+    displayedKey: displayedKeys(question, pick),
+    hands: pick.hands,
+    articulation: pick.articulation,
+    minorType: pick.minorType
+  });
+}
+
+function isScenarioDone(question, pick, grade = state.grade) {
+  const id = scenarioId(question, pick);
+  return state.records.some((attempt) => attempt.grade === grade && attempt.items.some((item) =>
+    (item.markedDone || attempt.completedAt) && scenarioIdFromSnapshot(item.question) === id
+  ));
+}
+
+function scenarioIdFromSnapshot(question) {
+  return JSON.stringify({
+    section: question.section,
+    displayedKey: question.displayedKey,
+    hands: question.hands,
+    articulation: question.articulation,
+    minorType: question.minorType
+  });
 }
 
 function gradeProgress(grade) {
-  return new Set(state.completed[grade] || []);
+  const completed = new Set();
+  const questions = EXAMS[grade] || [];
+  state.records.filter((attempt) => attempt.grade === grade).forEach((attempt) => {
+    attempt.items.forEach((item) => {
+      if (!item.markedDone && !attempt.completedAt) return;
+      const index = item.questionIndex;
+      const pick = state.grade === grade ? state.picks[index] : null;
+      if (!pick || isScenarioDone(questions[index], pick, grade)) completed.add(index);
+    });
+  });
+  return completed;
+}
+
+function snapshotQuestion(index) {
+  const question = EXAMS[state.grade][index];
+  const pick = state.picks[index];
+  const variant = pick.variantIndex >= 0 ? question.variants[pick.variantIndex] : null;
+  return {
+    grade: state.grade,
+    questionIndex: index,
+    section: question.section,
+    keys: variant ? [variant.key] : [...pick.keys],
+    quality: variant?.quality || question.quality || "",
+    hands: pick.hands,
+    handsLabel: handLabel(pick.hands),
+    articulation: pick.articulation,
+    articulationLabel: titleCase(pick.articulation),
+    minorType: pick.minorType,
+    minorTypeLabel: minorLabel(pick.minorType),
+    notes: question.note || "",
+    displayedKey: displayedKeys(question, pick),
+    variantIndex: pick.variantIndex
+  };
+}
+
+function pickFromSnapshot(question, saved) {
+  const choices = choicesFor(question);
+  const candidate = {
+    keys: saved.variantIndex < 0 ? saved.keys : [],
+    variantIndex: saved.variantIndex,
+    hands: saved.hands,
+    articulation: saved.articulation,
+    minorType: saved.minorType
+  };
+  const keysValid = candidate.variantIndex >= 0
+    ? Boolean(choices.variants[candidate.variantIndex])
+    : choices.keys.length === 0
+      ? candidate.keys.length === 0
+      : choices.keys.some((keys) => JSON.stringify(keys) === JSON.stringify(candidate.keys));
+  if (!keysValid || !question.hands.includes(candidate.hands)
+      || (question.articulation && !question.articulation.includes(candidate.articulation))
+      || (Array.isArray(question.minorType) && !question.minorType.includes(candidate.minorType))) {
+    return randomPick(question);
+  }
+  return candidate;
 }
 
 function randomItem(items) {
@@ -282,35 +367,241 @@ function questionSummary(question, pick, includeSection = true) {
 }
 
 function renderNotice() {
-  return state.progressWarning
-    ? `<p class="notice" role="status">${escapeHtml(state.progressWarning)}</p>`
-    : "";
+  const message = state.notice || state.progressWarning;
+  return message ? `<p class="notice" role="status">${escapeHtml(message)}</p>` : "";
+}
+
+async function loadRecords() {
+  if (!state.user) {
+    state.records = [];
+    return;
+  }
+  const query = state.user.role === "teacher" ? `?studentId=${state.studentId || ""}` : "";
+  if (state.user.role === "teacher" && !state.studentId) {
+    state.records = [];
+    return;
+  }
+  const { attempts } = await api(`/api/records${query}`);
+  state.records = attempts;
+}
+
+async function loadAccount() {
+  const { user } = await api("/api/me");
+  state.user = user;
+  if (user?.role === "teacher") {
+    const { students } = await api("/api/students");
+    state.students = students;
+  }
+  if (user?.role === "student") await loadRecords();
+}
+
+async function beginAttempt() {
+  if (!state.user) return;
+  if (state.attemptId && state.attemptGrade === state.grade) return;
+  const body = { grade: state.grade };
+  if (state.user.role === "teacher") {
+    if (!state.studentId) throw new Error("Select a student before starting an exam.");
+    body.studentId = state.studentId;
+  }
+  const result = await api("/api/attempts", { method: "POST", body });
+  state.attemptId = result.attemptId;
+  state.attemptGrade = state.grade;
+}
+
+async function handleSubmit(event) {
+  const form = event.target.closest("form[data-form]");
+  if (!form || state.busy) return;
+  event.preventDefault();
+  state.busy = true;
+  const values = Object.fromEntries(new FormData(form));
+  try {
+    if (form.dataset.form === "teacher-login") {
+      const registering = Boolean(state.registering);
+      const { user } = await api(registering ? "/api/auth/register" : "/api/auth/login-teacher", {
+        method: "POST",
+        body: { username: values.username, password: values.password }
+      });
+      state.user = user;
+      state.registering = false;
+      state.students = [];
+      state.page = "home";
+      await loadAccount();
+    } else if (form.dataset.form === "student-login") {
+      const { user } = await api("/api/auth/login-student", {
+        method: "POST",
+        body: { accessCode: values.accessCode }
+      });
+      state.user = user;
+      state.page = "home";
+      await loadAccount();
+    } else if (form.dataset.form === "create-student") {
+      const { student, accessCode } = await api("/api/students", {
+        method: "POST",
+        body: { name: values.name }
+      });
+      state.students.push({ ...student, accessCode });
+      state.studentId = student.id;
+      state.lastAccessCode = accessCode;
+    } else if (form.dataset.form === "edit-profile") {
+      const { user } = await api("/api/student/profile", {
+        method: "PATCH",
+        body: { name: values.name }
+      });
+      state.user = user;
+    }
+    state.notice = "";
+    render();
+  } catch (error) {
+    showNotice(error.message);
+  } finally {
+    state.busy = false;
+  }
+}
+
+function renderLogin() {
+  const teacher = state.loginMode !== "student";
+  app.innerHTML = `${renderNotice()}
+    <div class="page-top"><button class="text-button" data-action="home">← Home</button></div>
+    <section class="intro"><p class="eyebrow">Account access</p><h1>Sign in</h1>
+      <p>Teachers manage student profiles. Students sign in with a code from their teacher.</p>
+    </section>
+    <div class="auth-tabs" role="group" aria-label="Choose account type">
+      <button class="button ${teacher ? "button-primary" : "button-secondary"}" data-action="login-teacher">Teacher</button>
+      <button class="button ${teacher ? "button-secondary" : "button-primary"}" data-action="login-student">Student</button>
+    </div>
+    ${teacher ? `<form class="auth-form" data-form="teacher-login">
+      <h2>Teacher account</h2>
+      <label class="form-label">Username<input name="username" autocomplete="username" required minlength="3" maxlength="32"></label>
+      <label class="form-label">Password<input name="password" type="password" autocomplete="${state.registering ? "new-password" : "current-password"}" required minlength="4" maxlength="128"></label>
+      <button class="button button-primary" type="submit">${state.registering ? "Create teacher account" : "Sign in"}</button>
+      <button class="text-button" type="button" data-action="toggle-register">${state.registering ? "Already registered? Sign in" : "Register as a teacher"}</button>
+    </form>` : `<form class="auth-form" data-form="student-login">
+      <h2>Student access</h2>
+      <p>Ask your teacher for your personal access code.</p>
+      <label class="form-label">Access code<input name="accessCode" autocomplete="one-time-code" required></label>
+      <button class="button button-primary" type="submit">Open my profile</button>
+    </form>`}`;
+}
+
+function renderTeacherHome() {
+  const selectedStudent = state.students.find((student) => student.id === state.studentId);
+  app.innerHTML = `${renderNotice()}
+    <section class="intro"><p class="eyebrow">Teacher dashboard</p><h1>Welcome, ${escapeHtml(state.user.username)}</h1>
+      <p>Create student profiles and select who is practicing. Their progress is saved to your account.</p>
+    </section>
+    <div class="dashboard-actions">
+      <button class="button button-secondary" data-action="login">Sign in as another user</button>
+      <button class="button button-secondary" data-action="logout">Sign out</button>
+    </div>
+    <form class="inline-form" data-form="create-student">
+      <h2>Add a student</h2>
+      <label class="form-label">Student name<input name="name" required maxlength="80"></label>
+      <button class="button button-primary" type="submit">Create profile</button>
+    </form>
+    ${state.lastAccessCode ? `<p class="access-code-notice"><strong>New student access code: </strong><code>${escapeHtml(state.lastAccessCode)}</code></p>` : ""}
+    <section class="dashboard-panel">
+      <h2>Your students</h2>
+      ${state.students.length ? `<div class="student-grid">${state.students.map((student) => `
+        <article class="student-card">
+          <h3>${escapeHtml(student.name)}</h3>
+          <p class="student-access-code"><span>Access code</span><code>${escapeHtml(student.accessCode || "")}</code></p>
+          <div class="student-actions">
+            <button class="button button-primary" data-action="select-student" data-student-id="${student.id}">View / practice</button>
+            <button class="text-button danger-button" data-action="delete-student" data-student-id="${student.id}">Delete</button>
+          </div>
+        </article>`).join("")}</div>` : `<p>No student profiles yet.</p>`}
+    </section>
+    ${selectedStudent ? `<section class="dashboard-panel">
+      <div class="section-heading"><h2>${escapeHtml(selectedStudent.name)}’s practice</h2>
+        <button class="button button-secondary" data-action="records">Exam records</button></div>
+      <div class="grade-grid">${authenticatedGradeCards()}</div>
+    </section>` : ""}
+    <p class="privacy-note">Teacher access only shows students created under this account.</p>`;
+}
+
+function renderStudentHome() {
+  app.innerHTML = `${renderNotice()}
+    <section class="intro"><p class="eyebrow">Student profile</p><h1>Hello, ${escapeHtml(state.user.name)}</h1>
+      <p>Your teacher can see your saved practice progress.</p></section>
+    <div class="dashboard-actions">
+      <form class="inline-form compact-form" data-form="edit-profile">
+        <label class="form-label">Your name<input name="name" value="${escapeHtml(state.user.name)}" required maxlength="80"></label>
+        <button class="button button-secondary" type="submit">Update name</button>
+      </form>
+      <button class="button button-secondary" data-action="records">My exam records</button>
+      <button class="button button-secondary" data-action="logout">Sign out</button>
+    </div>
+    <section aria-labelledby="grade-heading"><h2 id="grade-heading">Choose a grade to practice</h2>
+      <div class="grade-grid">${authenticatedGradeCards()}</div>
+    </section>`;
+}
+
+function authenticatedGradeCards() {
+  return Array.from({ length: GRADE_COUNT }, (_, index) => index + 1).map((grade) => {
+    const enabled = Boolean(EXAMS[grade]);
+    return `<button class="grade-card${enabled ? "" : " grade-card-disabled"}" data-action="grade" data-grade="${grade}"${enabled ? "" : " disabled"}>
+      <span class="grade-label">Grade</span><span class="grade-number">${grade}</span>
+      <span class="grade-progress">${enabled ? `${gradeProgress(grade).size} previously completed` : "Coming later"}</span>
+    </button>`;
+  }).join("");
+}
+
+function renderRecords() {
+  const records = [...state.records];
+  if (state.recordSort === "grade") records.sort((a, b) => a.grade - b.grade);
+  if (state.recordSort === "section") records.sort((a, b) =>
+    a.items.map((item) => item.question.section).join(", ")
+      .localeCompare(b.items.map((item) => item.question.section).join(", ")));
+  app.innerHTML = `${renderNotice()}
+    <div class="page-top"><button class="text-button" data-action="home">← Dashboard</button></div>
+    <section class="intro"><p class="eyebrow">Practice history</p><h1>${state.user.role === "student" ? "My exam records" : "Student exam records"}</h1>
+      <p>Select a session to load its saved settings. Missing questions will be randomized and can be changed before practice.</p>
+    </section>
+    <label class="sort-control">Sort records
+      <select data-record-sort>
+        <option value="date"${selected("date", state.recordSort)}>Most recent</option>
+        <option value="grade"${selected("grade", state.recordSort)}>Grade</option>
+        <option value="section"${selected("section", state.recordSort)}>Section</option>
+      </select>
+    </label>
+    <section class="record-list">${records.length ? records.map((attempt) => `
+      <article class="record-card">
+        <button class="record-open" data-action="resume-record" data-attempt-id="${escapeHtml(attempt.id)}">
+          <span><strong>Grade ${attempt.grade}</strong><small>${escapeHtml(new Date(`${attempt.startedAt.replace(" ", "T")}Z`).toLocaleString())}</small></span>
+          <span>${attempt.completedAt ? "Exam finished" : "Partial practice"} · ${attempt.items.length} saved question${attempt.items.length === 1 ? "" : "s"}</span>
+          <span class="record-link">Practice these settings →</span>
+        </button>
+        <details><summary>View saved questions</summary>
+          <ol>${attempt.items.map((item) => `<li>${escapeHtml(item.question.section)} — ${escapeHtml(item.question.displayedKey)}${item.question.articulationLabel ? ` · ${escapeHtml(item.question.articulationLabel)}` : ""}${item.question.handsLabel ? ` · ${escapeHtml(item.question.handsLabel)}` : ""}${item.question.minorTypeLabel ? ` · ${escapeHtml(item.question.minorTypeLabel)}` : ""}</li>`).join("")}</ol>
+        </details>
+      </article>`).join("") : `<p>No saved exam records yet.</p>`}</section>`;
 }
 
 function renderHome() {
+  if (state.user?.role === "teacher") return renderTeacherHome();
+  if (state.user?.role === "student") return renderStudentHome();
   const grades = Array.from({ length: GRADE_COUNT }, (_, i) => i + 1);
   app.innerHTML = `${renderNotice()}
     <section class="intro">
       <p class="eyebrow">ABRSM piano</p>
       <h1>Scale exam practice</h1>
-      <p>Choose a grade to build a realistic scales and arpeggios question list.</p>
+      <p>Choose a grade to practice exam questions as a visitor, or sign in to save student progress.</p>
+      <button class="button button-primary" data-action="login">Teacher / student sign in</button>
     </section>
     <section aria-labelledby="grade-heading">
       <h2 id="grade-heading">Select exam grade</h2>
       <div class="grade-grid">
         ${grades.map((grade) => {
           const enabled = Boolean(EXAMS[grade]);
-          const completedCount = enabled ? gradeProgress(grade).size : 0;
-          const total = enabled ? EXAMS[grade].length : 0;
           return `<button class="grade-card${enabled ? "" : " grade-card-disabled"}" data-action="grade" data-grade="${grade}"${enabled ? "" : " disabled"}>
             <span class="grade-label">Grade</span>
             <span class="grade-number">${grade}</span>
-            <span class="grade-progress">${enabled ? `${completedCount} of ${total} questions completed` : "Coming later"}</span>
+            <span class="grade-progress">${enabled ? "Practice as visitor · progress not saved" : "Coming later"}</span>
           </button>`;
         }).join("")}
       </div>
     </section>
-    <p class="privacy-note">Progress stays in this browser on this device.</p>`;
+    <p class="privacy-note">Visitor practice is not saved. Sign in with an account to save student progress.</p>`;
 }
 
 function renderQuestionFields(index, question, pick) {
@@ -332,7 +623,6 @@ function renderSetup() {
       <div class="setup-actions">
         <button class="button button-secondary" data-action="random-all">Random all</button>
         <button class="button button-primary" data-action="start-exam">Start exam</button>
-        <button class="text-button danger-button" data-action="clear-progress">Clear saved progress for Grade ${state.grade}</button>
       </div>
     </div>
     <section class="question-list" aria-label="Exam questions">
@@ -367,9 +657,9 @@ function questionDisplay(question, pick, index, done) {
       <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(titleCase(pick.articulation))}</span>
     </div>
     <div class="exam-fields">${fieldsMarkup(index, question, pick)}</div>
-    <button class="completion-toggle${done ? " is-done" : ""}" data-action="toggle-done" data-index="${index}" aria-pressed="${done}">
+    ${state.user && !state.reviewOnly ? `<button class="completion-toggle${done ? " is-done" : ""}" data-action="toggle-done" data-index="${index}" aria-pressed="${done}"${done ? " disabled" : ""}>
       ${done ? "✓ Completed" : "Mark question as done"}
-    </button>
+    </button>` : `<p class="visitor-note">Sign in to save completed questions.</p>`}
   </section>`;
 }
 
@@ -422,7 +712,9 @@ function renderFinished() {
     <section class="finished-card">
       <p class="eyebrow">Practice complete</p>
       <h1>That’s the end of this question list.</h1>
-      <p>You marked ${doneCount} of ${EXAMS[state.grade].length} questions as done for Grade ${state.grade}.</p>
+      <p>${state.user
+        ? `This exam session saved all ${EXAMS[state.grade].length} questions for Grade ${state.grade}; ${doneCount} have been marked done.`
+        : "You finished the question list. Visitor progress was not saved."}</p>
       <div class="finished-actions">
         <button class="button button-primary" data-action="review-exam">Review questions</button>
         <button class="button button-secondary" data-action="setup">Back to question setup</button>
@@ -432,10 +724,13 @@ function renderFinished() {
 
 function render() {
   if (state.page === "home") renderHome();
+  if (state.page === "login") renderLogin();
+  if (state.page === "records") renderRecords();
   if (state.page === "setup") renderSetup();
   if (state.page === "exam") renderExam();
   if (state.page === "finished") renderFinished();
   app.focus({ preventScroll: true });
+  state.notice = "";
 }
 
 function updateQuestionSummary(index, container) {
@@ -458,6 +753,7 @@ function updateQuestionSummary(index, container) {
     articulation.textContent = titleCase(pick.articulation);
     articulation.hidden = !pick.articulation;
   }
+  updateDoneHighlights(index);
 }
 
 function updateFields(index, container) {
@@ -471,6 +767,44 @@ function updateFields(index, container) {
 function updateSetupRow(index) {
   const row = app.querySelector(`.row-card select[data-index="${index}"]`)?.closest(".row-card");
   if (row) updateQuestionSummary(index, row);
+}
+
+function updateDoneHighlights(index) {
+  const question = EXAMS[state.grade]?.[index];
+  if (!question) return;
+  const isDone = isScenarioDone(question, state.picks[index]);
+
+  const row = app.querySelector(`.row-card select[data-index="${index}"]`)?.closest(".row-card");
+  if (row) {
+    const heading = row.querySelector(".row-heading");
+    heading?.querySelector(".done-label")?.remove();
+    if (isDone) {
+      const label = document.createElement("span");
+      label.className = "done-label";
+      label.textContent = "Done";
+      heading?.append(label);
+    }
+  }
+
+  if (index === state.index) {
+    const toggle = app.querySelector(".completion-toggle");
+    if (toggle) {
+      toggle.classList.toggle("is-done", isDone);
+      toggle.setAttribute("aria-pressed", String(isDone));
+      toggle.disabled = isDone;
+      toggle.textContent = isDone ? "✓ Completed" : "Mark question as done";
+    }
+
+    const sidebarQuestion = app.querySelector(`.sidebar-question[data-index="${index}"]`);
+    if (sidebarQuestion) {
+      sidebarQuestion.classList.toggle("is-done", isDone);
+      const sidebarText = sidebarQuestion.querySelector(".sidebar-text");
+      if (sidebarText) {
+        const summary = questionSummary(question, state.picks[index], false);
+        sidebarText.textContent = `${question.section}: ${summary}${isDone ? ", completed" : ""}`;
+      }
+    }
+  }
 }
 
 function updateExamRow(index) {
@@ -528,9 +862,18 @@ function animateRandom(index) {
   }, 4000);
 }
 
-function openNext() {
+async function openNext() {
   const last = EXAMS[state.grade].length - 1;
   if (state.index === last) {
+    if (state.user && state.attemptId) {
+      await api(`/api/attempts/${state.attemptId}/finish`, {
+        method: "POST",
+        body: { questions: state.picks.map((_, index) => snapshotQuestion(index)) }
+      });
+      await loadRecords();
+      state.attemptId = null;
+      state.attemptGrade = null;
+    }
     state.page = "finished";
     render();
     return;
@@ -539,75 +882,146 @@ function openNext() {
   render();
 }
 
-function toggleDone(index) {
-  const done = gradeProgress(state.grade);
-  const wasDone = done.has(index);
-  if (wasDone) done.delete(index);
-  else done.add(index);
-  state.completed[state.grade] = Array.from(done).sort((a, b) => a - b);
-  saveProgress();
+async function toggleDone(index) {
+  if (!state.user || !state.attemptId) return;
+  await api(`/api/attempts/${state.attemptId}/questions`, {
+    method: "PUT",
+    body: {
+      questionIndex: index,
+      question: snapshotQuestion(index),
+      markedDone: true
+    }
+  });
+  await loadRecords();
   render();
 }
 
-function handleClick(event) {
+async function handleClick(event) {
   const button = event.target.closest("[data-action]");
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || state.busy) return;
   const action = button.dataset.action;
   const index = Number(button.dataset.index);
 
   if (action !== "random-current") clearAnimation();
 
-  if (action === "grade") {
-    state.grade = Number(button.dataset.grade);
-    state.picks = makeInitialPicks(state.grade);
-    state.page = "setup";
-  } else if (action === "home") {
-    state.page = "home";
-  } else if (action === "setup") {
-    state.page = "setup";
-  } else if (action === "random-all") {
-    state.picks = makeInitialPicks(state.grade);
-  } else if (action === "random-row") {
-    state.picks[index] = randomPick(EXAMS[state.grade][index]);
-  } else if (action === "start-exam") {
-    state.index = 0;
-    state.page = "exam";
-  } else if (action === "review-exam") {
-    state.index = 0;
-    state.page = "exam";
-  } else if (action === "random-current") {
-    animateRandom(state.index);
-    return;
-  } else if (action === "previous") {
-    state.index = Math.max(0, state.index - 1);
-  } else if (action === "next") {
-    openNext();
-    return;
-  } else if (action === "jump") {
-    state.index = index;
-  } else if (action === "toggle-done") {
-    toggleDone(index);
-    return;
-  } else if (action === "clear-progress") {
-    if (window.confirm(`Clear saved progress for Grade ${state.grade}?`)) {
-      delete state.completed[state.grade];
-      saveProgress();
+  state.busy = true;
+  try {
+    if (action === "login") {
+      state.page = "login";
+      state.loginMode = "teacher";
+      state.registering = false;
+    } else if (action === "login-teacher") {
+      state.loginMode = "teacher";
+    } else if (action === "login-student") {
+      state.loginMode = "student";
+    } else if (action === "toggle-register") {
+      state.registering = !state.registering;
+    } else if (action === "logout") {
+      await api("/api/auth/logout", { method: "POST" });
+      state.user = null;
+      state.students = [];
+      state.studentId = null;
+      state.records = [];
+      state.attemptId = null;
+      state.attemptGrade = null;
+      state.reviewOnly = false;
+      state.lastAccessCode = "";
+      state.page = "home";
+    } else if (action === "select-student") {
+      state.studentId = Number(button.dataset.studentId);
+      await loadRecords();
+      state.page = "home";
+    } else if (action === "delete-student") {
+      if (!window.confirm("Delete this student and all of their exam records?")) return;
+      await api(`/api/students/${Number(button.dataset.studentId)}`, { method: "DELETE" });
+      state.students = state.students.filter((student) => student.id !== Number(button.dataset.studentId));
+      if (state.studentId === Number(button.dataset.studentId)) {
+        state.studentId = null;
+        state.records = [];
+      }
+    } else if (action === "records") {
+      await loadRecords();
+      state.page = "records";
+    } else if (action === "resume-record") {
+      const attempt = state.records.find((record) => record.id === button.dataset.attemptId);
+      if (!attempt) throw new Error("That exam record could not be found.");
+      state.grade = attempt.grade;
+      const saved = new Map(attempt.items.map((item) => [item.questionIndex, item.question]));
+      state.picks = EXAMS[state.grade].map((question, questionIndex) => {
+        const snapshot = saved.get(questionIndex);
+        return snapshot ? pickFromSnapshot(question, snapshot) : randomPick(question);
+      });
+      state.attemptId = null;
+      state.attemptGrade = null;
+      state.reviewOnly = false;
+      state.page = "setup";
+    } else if (action === "grade") {
+      state.grade = Number(button.dataset.grade);
+      if (!EXAMS[state.grade]) return;
+      state.picks = makeInitialPicks(state.grade);
+      state.page = "setup";
+    } else if (action === "home") {
+      state.attemptId = null;
+      state.attemptGrade = null;
+      state.reviewOnly = false;
+      state.page = "home";
+    } else if (action === "setup") {
+      state.page = "setup";
+    } else if (action === "random-all") {
+      state.picks = makeInitialPicks(state.grade);
+    } else if (action === "random-row") {
+      state.picks[index] = randomPick(EXAMS[state.grade][index]);
+    } else if (action === "start-exam") {
+      state.reviewOnly = false;
+      await beginAttempt();
+      state.index = 0;
+      state.page = "exam";
+    } else if (action === "review-exam") {
+      state.attemptId = null;
+      state.attemptGrade = null;
+      state.reviewOnly = true;
+      state.index = 0;
+      state.page = "exam";
+    } else if (action === "random-current") {
+      animateRandom(state.index);
+      return;
+    } else if (action === "previous") {
+      state.index = Math.max(0, state.index - 1);
+    } else if (action === "next") {
+      await openNext();
+      return;
+    } else if (action === "jump") {
+      state.index = index;
+    } else if (action === "toggle-done") {
+      await toggleDone(index);
+      return;
     } else {
       return;
     }
+    state.notice = "";
+    render();
+  } catch (error) {
+    showNotice(error.message);
+  } finally {
+    state.busy = false;
   }
-  render();
 }
 
 app.addEventListener("click", handleClick);
+app.addEventListener("submit", handleSubmit);
 app.addEventListener("change", (event) => {
   const target = event.target;
   if (target.matches("select[data-field]")) {
     clearAnimation();
     updatePickFromSelect(target);
+  } else if (target.matches("[data-record-sort]")) {
+    state.recordSort = target.value;
+    render();
   }
 });
 
 validateExamData();
-readProgress();
-render();
+loadAccount().then(() => render()).catch((error) => {
+  state.progressWarning = `Account service is unavailable: ${error.message}`;
+  render();
+});

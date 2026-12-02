@@ -1,0 +1,13 @@
+{
+  "name": "abrsm-scale-exam",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ABRSM piano scale exam practice with teacher-managed student records",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

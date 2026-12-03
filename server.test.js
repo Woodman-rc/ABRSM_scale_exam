@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const vm = require("node:vm");
 const { createApplicationServer } = require("./server");
 
 async function startTestServer(t) {
@@ -56,6 +58,26 @@ test("server serves the app and its static assets", async (t) => {
   const script = await fetch(`${base}/app.js`);
   assert.equal(script.status, 200);
   assert.match(await script.text(), /\/api\/auth\/login-student/);
+});
+
+test("the app falls back to visitor-only mode when the account API is unavailable", async () => {
+  const appElement = {
+    innerHTML: "",
+    addEventListener() {},
+    focus() {}
+  };
+  const context = {
+    document: { querySelector: () => appElement },
+    fetch: async () => { throw new TypeError("API not available"); },
+    window: {},
+    console
+  };
+  vm.runInNewContext(readFileSync(require.resolve("./app"), "utf8"), context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.match(appElement.innerHTML, /GitHub Pages version runs in visitor mode/);
+  assert.doesNotMatch(appElement.innerHTML, /Teacher \/ student sign in/);
+  assert.equal((appElement.innerHTML.match(/data-grade="/g) || []).length, 8);
 });
 
 test("teacher passwords accept a minimum length of four characters", async (t) => {

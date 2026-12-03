@@ -49,6 +49,7 @@ const HAND_LABELS = {
 const app = document.querySelector("#app");
 const state = {
   page: "home",
+  staticMode: false,
   grade: null,
   picks: [],
   index: 0,
@@ -585,8 +586,10 @@ function renderHome() {
     <section class="intro">
       <p class="eyebrow">ABRSM piano</p>
       <h1>Scale exam practice</h1>
-      <p>Choose a grade to practice exam questions as a visitor, or sign in to save student progress.</p>
-      <button class="button button-primary" data-action="login">Teacher / student sign in</button>
+      <p>${state.staticMode
+        ? "Choose a grade to practice exam questions. This GitHub Pages version runs in visitor mode and does not save progress."
+        : "Choose a grade to practice exam questions as a visitor, or sign in to save student progress."}</p>
+      ${state.staticMode ? "" : '<button class="button button-primary" data-action="login">Teacher / student sign in</button>'}
     </section>
     <section aria-labelledby="grade-heading">
       <h2 id="grade-heading">Select exam grade</h2>
@@ -601,7 +604,9 @@ function renderHome() {
         }).join("")}
       </div>
     </section>
-    <p class="privacy-note">Visitor practice is not saved. Sign in with an account to save student progress.</p>`;
+    <p class="privacy-note">${state.staticMode
+      ? "Student accounts and saved records are available when the app is run with its Node.js server."
+      : "Visitor practice is not saved. Sign in with an account to save student progress."}</p>`;
 }
 
 function renderQuestionFields(index, question, pick) {
@@ -1021,7 +1026,9 @@ app.addEventListener("change", (event) => {
 });
 
 validateExamData();
-loadAccount().then(() => render()).catch((error) => {
-  state.progressWarning = `Account service is unavailable: ${error.message}`;
+loadAccount().then(() => render()).catch(() => {
+  state.staticMode = true;
+  state.user = null;
+  state.progressWarning = "";
   render();
 });

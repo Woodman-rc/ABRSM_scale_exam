@@ -2,6 +2,12 @@
 
 A responsive practice app for the available Grade 3, 5, and 6 ABRSM piano scale and arpeggio questions. Visitors can practice without saving progress. Teacher and student accounts save exam records to a SQLite database.
 
+## GitHub Pages (visitor mode)
+
+The app also works as a static, visitor-only site on GitHub Pages. In the repository, open **Settings → Pages**, choose **Deploy from a branch**, select the branch containing the app and the `/ (root)` folder, then save. Once published, open the Pages URL; the app detects that the account API is unavailable and hides sign-in controls. Visitors can still build, customize, and practice exams, but progress and student records are not saved.
+
+GitHub Pages cannot run the Node.js server or SQLite database. Use the Node.js instructions below when you need teacher/student accounts and saved records.
+
 ## Run locally
 
 Requires Node.js 22.13 or later (for the built-in `node:sqlite` module).

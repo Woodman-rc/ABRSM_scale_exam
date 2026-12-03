@@ -117,7 +117,9 @@ test("multi-key questions randomize articulation and minor form for each key", a
         summary: questionSummary(EXAMS[6][1], pick, false),
         subQuestions: snapshot.subQuestions,
         restoredSummary: questionSummary(EXAMS[6][1], restored, false),
-        legacySummary: questionSummary(EXAMS[6][1], legacyRestored, false)
+        legacySummary: questionSummary(EXAMS[6][1], legacyRestored, false),
+        selectionBoxes: EXAMS[6].map((question, index) =>
+          fieldsMarkup(index, question, randomPick(question)).includes("subquestion-fields"))
       };
     } finally {
       Math.random = originalRandom;
@@ -132,6 +134,7 @@ test("multi-key questions randomize articulation and minor form for each key", a
   ]);
   assert.equal(result.restoredSummary, result.summary);
   assert.match(result.legacySummary, /D minor · Staccato .* Melodic minor; B minor · Staccato .* Melodic minor/);
+  assert.deepEqual(result.selectionBoxes, [true, true, false, false, false, false, false, false, false, false]);
 });
 
 test("teacher passwords accept a minimum length of four characters", async (t) => {

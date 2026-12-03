@@ -431,12 +431,13 @@ function fieldsMarkup(index, question, pick) {
         field: "minorType",
         subQuestionKey: subQuestion.key,
         label: "Minor form",
-        options: choices.minorTypes,
+        options: choices.minorTypes.length > 1 ? choices.minorTypes : [],
         value: subQuestion.minorType,
         placeholder: "Choose minor form",
         format: titleCase
       })
     ].filter(Boolean).join("");
+    if (!settings) return "";
     return `<div class="subquestion-fields" data-subquestion-key="${escapeHtml(subQuestion.key)}"><strong>${escapeHtml(keyLabel)}</strong>${settings}</div>`;
   }).join("");
   return `${fields.filter(Boolean).join("")}${perKeyFields}`;

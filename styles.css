@@ -355,6 +355,21 @@ h2 {
   gap: 8px;
 }
 
+.subquestion-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.subquestion-fields strong {
+  width: 100%;
+  font-size: 0.82rem;
+}
+
 .field-label {
   display: grid;
   min-width: 100px;

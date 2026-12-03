@@ -80,6 +80,60 @@ test("the app falls back to visitor-only mode when the account API is unavailabl
   assert.equal((appElement.innerHTML.match(/data-grade="/g) || []).length, 8);
 });
 
+test("multi-key questions randomize articulation and minor form for each key", async () => {
+  const appElement = {
+    innerHTML: "",
+    addEventListener() {},
+    focus() {}
+  };
+  const context = {
+    document: { querySelector: () => appElement },
+    fetch: async () => { throw new TypeError("API not available"); },
+    window: {},
+    console
+  };
+  vm.runInNewContext(readFileSync(require.resolve("./app"), "utf8"), context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const result = JSON.parse(JSON.stringify(vm.runInNewContext(`(() => {
+    const originalRandom = Math.random;
+    const values = [0.4, 0.99, 0.99, 0, 0];
+    Math.random = () => values.shift() ?? 0;
+    try {
+      const pick = randomPick(EXAMS[6][1]);
+      state.grade = 6;
+      state.picks = Array(10).fill(null);
+      state.picks[1] = pick;
+      const snapshot = snapshotQuestion(1);
+      const restored = pickFromSnapshot(EXAMS[6][1], snapshot);
+      const legacyRestored = pickFromSnapshot(EXAMS[6][1], {
+        keys: ["D", "B"],
+        variantIndex: -1,
+        hands: "both",
+        articulation: "staccato",
+        minorType: "melodic"
+      });
+      return {
+        summary: questionSummary(EXAMS[6][1], pick, false),
+        subQuestions: snapshot.subQuestions,
+        restoredSummary: questionSummary(EXAMS[6][1], restored, false),
+        legacySummary: questionSummary(EXAMS[6][1], legacyRestored, false)
+      };
+    } finally {
+      Math.random = originalRandom;
+    }
+  })()`, context)));
+
+  assert.match(result.summary, /^D minor · Staccato .* Melodic minor; B minor · Legato .* Harmonic minor$/);
+  assert.deepEqual(result.subQuestions.map(({ key, articulation, minorType }) =>
+    [key, articulation, minorType]), [
+    ["D", "staccato", "melodic"],
+    ["B", "legato", "harmonic"]
+  ]);
+  assert.equal(result.restoredSummary, result.summary);
+  assert.match(result.legacySummary, /D minor · Staccato .* Melodic minor; B minor · Staccato .* Melodic minor/);
+});
+
 test("teacher passwords accept a minimum length of four characters", async (t) => {
   const { base } = await startTestServer(t);
   const accepted = await request(base, "/api/auth/register", {

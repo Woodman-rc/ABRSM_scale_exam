@@ -117,8 +117,7 @@ function scenarioId(question, pick) {
     section: question.section,
     displayedKey: displayedKeys(question, pick),
     hands: pick.hands,
-    articulation: pick.articulation,
-    minorType: pick.minorType
+    subQuestions: subQuestionsFor(question, pick)
   });
 }
 
@@ -134,8 +133,12 @@ function scenarioIdFromSnapshot(question) {
     section: question.section,
     displayedKey: question.displayedKey,
     hands: question.hands,
-    articulation: question.articulation,
-    minorType: question.minorType
+    subQuestions: question.subQuestions || (question.keys || []).map((key) => ({
+      key,
+      quality: question.quality || "",
+      articulation: question.articulation || "",
+      minorType: question.minorType || ""
+    }))
   });
 }
 
@@ -157,18 +160,22 @@ function snapshotQuestion(index) {
   const question = EXAMS[state.grade][index];
   const pick = state.picks[index];
   const variant = pick.variantIndex >= 0 ? question.variants[pick.variantIndex] : null;
+  const subQuestions = subQuestionsFor(question, pick);
+  const articulations = [...new Set(subQuestions.map((subQuestion) => subQuestion.articulation).filter(Boolean))];
+  const minorTypes = [...new Set(subQuestions.map((subQuestion) => subQuestion.minorType).filter(Boolean))];
   return {
     grade: state.grade,
     questionIndex: index,
     section: question.section,
     keys: variant ? [variant.key] : [...pick.keys],
     quality: variant?.quality || question.quality || "",
+    subQuestions,
     hands: pick.hands,
     handsLabel: handLabel(pick.hands),
-    articulation: pick.articulation,
-    articulationLabel: titleCase(pick.articulation),
-    minorType: pick.minorType,
-    minorTypeLabel: minorLabel(pick.minorType),
+    articulation: articulations.length === 1 ? articulations[0] : "",
+    articulationLabel: articulations.length === 1 ? titleCase(articulations[0]) : "",
+    minorType: minorTypes.length === 1 ? minorTypes[0] : "",
+    minorTypeLabel: minorTypes.length === 1 ? minorLabel(minorTypes[0]) : "",
     notes: question.note || "",
     displayedKey: displayedKeys(question, pick),
     variantIndex: pick.variantIndex
@@ -177,21 +184,34 @@ function snapshotQuestion(index) {
 
 function pickFromSnapshot(question, saved) {
   const choices = choicesFor(question);
+  const savedKeys = saved.variantIndex >= 0
+    ? [choices.variants[saved.variantIndex]?.key].filter(Boolean)
+    : saved.keys;
   const candidate = {
     keys: saved.variantIndex < 0 ? saved.keys : [],
     variantIndex: saved.variantIndex,
     hands: saved.hands,
-    articulation: saved.articulation,
-    minorType: saved.minorType
+    subQuestions: Array.isArray(saved.subQuestions)
+      ? saved.subQuestions.map(({ key, articulation = "", minorType = "" }) => ({ key, articulation, minorType }))
+      : savedKeys.map((key) => ({
+        key,
+        articulation: saved.articulation || "",
+        minorType: saved.minorType || ""
+      }))
   };
   const keysValid = candidate.variantIndex >= 0
     ? Boolean(choices.variants[candidate.variantIndex])
     : choices.keys.length === 0
       ? candidate.keys.length === 0
       : choices.keys.some((keys) => JSON.stringify(keys) === JSON.stringify(candidate.keys));
-  if (!keysValid || !question.hands.includes(candidate.hands)
-      || (question.articulation && !question.articulation.includes(candidate.articulation))
-      || (Array.isArray(question.minorType) && !question.minorType.includes(candidate.minorType))) {
+  const expectedKeys = candidate.variantIndex >= 0
+    ? [choices.variants[candidate.variantIndex]?.key].filter(Boolean)
+    : candidate.keys;
+  const subQuestionsValid = JSON.stringify(candidate.subQuestions.map(({ key }) => key)) === JSON.stringify(expectedKeys)
+    && candidate.subQuestions.every((subQuestion) =>
+      (!question.articulation?.length || question.articulation.includes(subQuestion.articulation))
+      && (!choices.minorTypes.length || choices.minorTypes.includes(subQuestion.minorType)));
+  if (!keysValid || !subQuestionsValid || !question.hands.includes(candidate.hands)) {
     return randomPick(question);
   }
   return candidate;
@@ -229,6 +249,49 @@ function choicesFor(question) {
   };
 }
 
+function selectedKeysFor(question, pick) {
+  if (pick.variantIndex >= 0) {
+    const variant = question.variants[pick.variantIndex];
+    return variant ? [variant.key] : [];
+  }
+  return pick.keys;
+}
+
+function randomKeySettings(question, keys) {
+  const choices = choicesFor(question);
+  return keys.map((key) => ({
+    key,
+    articulation: choices.articulation.length
+      ? randomItem(choices.articulation)
+      : (question.articulation?.[0] || ""),
+    minorType: choices.minorTypes.length
+      ? randomItem(choices.minorTypes)
+      : ""
+  }));
+}
+
+function subQuestionsFor(question, pick) {
+  const settings = new Map((pick.subQuestions || []).map((item) => [item.key, item]));
+  return selectedKeysFor(question, pick).map((key) => {
+    const setting = settings.get(key) || {};
+    return {
+      key,
+      quality: pick.variantIndex >= 0
+        ? (question.variants[pick.variantIndex]?.quality || "")
+        : (question.quality || ""),
+      articulation: setting.articulation || "",
+      minorType: setting.minorType || ""
+    };
+  });
+}
+
+function synchronizeSubQuestions(question, pick) {
+  const previous = new Map((pick.subQuestions || []).map((item) => [item.key, item]));
+  const keys = selectedKeysFor(question, pick);
+  const defaults = randomKeySettings(question, keys);
+  pick.subQuestions = defaults.map((setting) => previous.get(setting.key) || setting);
+}
+
 function hasShuffleOptions(question) {
   const choices = choicesFor(question);
   return choices.keys.length > 1 || choices.variants.length > 1 || choices.hands.length > 1 || choices.articulation.length > 1 || choices.minorTypes.length > 1;
@@ -237,13 +300,14 @@ function hasShuffleOptions(question) {
 function randomPick(question) {
   const choices = choicesFor(question);
   const variantIndex = choices.variants.length ? Math.floor(Math.random() * choices.variants.length) : -1;
-  return {
+  const pick = {
     keys: choices.keys.length ? randomItem(choices.keys) : [],
     variantIndex,
     hands: choices.hands.length ? randomItem(choices.hands) : (question.hands?.[0] || ""),
-    articulation: choices.articulation.length ? randomItem(choices.articulation) : (question.articulation?.[0] || ""),
-    minorType: choices.minorTypes.length ? randomItem(choices.minorTypes) : ""
+    subQuestions: []
   };
+  pick.subQuestions = randomKeySettings(question, selectedKeysFor(question, pick));
+  return pick;
 }
 
 function makeInitialPicks(grade) {
@@ -275,6 +339,12 @@ function minorLabel(minorType) {
   return minorType ? `${titleCase(minorType)} minor` : "";
 }
 
+function subQuestionLabel(subQuestion, pick) {
+  const keyText = formatMusicText(`${subQuestion.key}${subQuestion.quality ? ` ${subQuestion.quality}` : ""}`);
+  const tags = [titleCase(subQuestion.articulation), handLabel(pick.hands), minorLabel(subQuestion.minorType)].filter(Boolean);
+  return `${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -291,7 +361,10 @@ function selected(value, current) {
   return value === current ? " selected" : "";
 }
 
-function selectField({ index, field, label, options, value, placeholder, disabled = false, format = (item) => item }) {
+function selectField({
+  index, field, label, options, value, placeholder, disabled = false,
+  subQuestionKey, format = (item) => item
+}) {
   if (!options.length) return "";
   const hasValue = Array.isArray(value) ? value.length > 0 : Boolean(value);
   const optionMarkup = options.map((option) => {
@@ -300,8 +373,9 @@ function selectField({ index, field, label, options, value, placeholder, disable
     return `<option value="${escapeHtml(optionValue)}"${selected(optionValue, currentValue)}>${escapeHtml(format(option))}</option>`;
   }).join("");
   const placeholderMarkup = hasValue ? "" : `<option value="" selected disabled>${escapeHtml(placeholder)}</option>`;
+  const keyAttribute = subQuestionKey === undefined ? "" : ` data-subquestion-key="${escapeHtml(subQuestionKey)}"`;
   return `<label class="field-label">${escapeHtml(label)}
-    <select data-index="${index}" data-field="${field}"${disabled || (options.length === 1 && hasValue) ? " disabled" : ""}>${placeholderMarkup}${optionMarkup}</select>
+    <select data-index="${index}" data-field="${field}"${keyAttribute}${disabled || (options.length === 1 && hasValue) ? " disabled" : ""}>${placeholderMarkup}${optionMarkup}</select>
   </label>`;
 }
 
@@ -337,34 +411,42 @@ function fieldsMarkup(index, question, pick) {
       value: pick.hands,
       placeholder: "Choose a hand",
       format: (hand) => handLabel(hand)
-    }),
-    selectField({
-      index,
-      field: "articulation",
-      label: "Articulation",
-      options: choices.articulation,
-      value: pick.articulation,
-      placeholder: "Choose articulation",
-      format: titleCase
-    }),
-    selectField({
-      index,
-      field: "minorType",
-      label: "Minor form",
-      options: choices.minorTypes,
-      value: pick.minorType,
-      placeholder: "Choose minor form",
-      format: titleCase
     })
   ];
-  return fields.filter(Boolean).join("");
+  const perKeyFields = subQuestionsFor(question, pick).map((subQuestion) => {
+    const keyLabel = formatMusicText(`${subQuestion.key}${subQuestion.quality ? ` ${subQuestion.quality}` : ""}`);
+    const settings = [
+      selectField({
+        index,
+        field: "articulation",
+        subQuestionKey: subQuestion.key,
+        label: "Articulation",
+        options: choices.articulation,
+        value: subQuestion.articulation,
+        placeholder: "Choose articulation",
+        format: titleCase
+      }),
+      selectField({
+        index,
+        field: "minorType",
+        subQuestionKey: subQuestion.key,
+        label: "Minor form",
+        options: choices.minorTypes,
+        value: subQuestion.minorType,
+        placeholder: "Choose minor form",
+        format: titleCase
+      })
+    ].filter(Boolean).join("");
+    return `<div class="subquestion-fields" data-subquestion-key="${escapeHtml(subQuestion.key)}"><strong>${escapeHtml(keyLabel)}</strong>${settings}</div>`;
+  }).join("");
+  return `${fields.filter(Boolean).join("")}${perKeyFields}`;
 }
 
 function questionSummary(question, pick, includeSection = true) {
-  const keyText = displayedKeys(question, pick);
-  const tags = [pick.articulation, handLabel(pick.hands), minorLabel(pick.minorType)].filter(Boolean);
   const sectionText = includeSection ? `${question.section} · ` : "";
-  return `${sectionText}${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
+  const summaries = subQuestionsFor(question, pick).map((subQuestion) => subQuestionLabel(subQuestion, pick));
+  if (!summaries.length) return `${sectionText}${displayedKeys(question, pick)}`;
+  return `${sectionText}${summaries.join("; ")}`;
 }
 
 function renderNotice() {
@@ -573,7 +655,7 @@ function renderRecords() {
           <span class="record-link">Practice these settings →</span>
         </button>
         <details><summary>View saved questions</summary>
-          <ol>${attempt.items.map((item) => `<li>${escapeHtml(item.question.section)} — ${escapeHtml(item.question.displayedKey)}${item.question.articulationLabel ? ` · ${escapeHtml(item.question.articulationLabel)}` : ""}${item.question.handsLabel ? ` · ${escapeHtml(item.question.handsLabel)}` : ""}${item.question.minorTypeLabel ? ` · ${escapeHtml(item.question.minorTypeLabel)}` : ""}</li>`).join("")}</ol>
+          <ol>${attempt.items.map((item) => `<li>${escapeHtml(item.question.section)} — ${savedQuestionSummary(item.question)}</li>`).join("")}</ol>
         </details>
       </article>`).join("") : `<p>No saved exam records yet.</p>`}</section>`;
 }
@@ -613,6 +695,21 @@ function renderQuestionFields(index, question, pick) {
   return `<div class="question-fields">${fieldsMarkup(index, question, pick)}</div>`;
 }
 
+function savedQuestionSummary(question) {
+  if (Array.isArray(question.subQuestions) && question.subQuestions.length) {
+    return question.subQuestions.map((subQuestion) => {
+      const keyText = formatMusicText(`${subQuestion.key}${subQuestion.quality ? ` ${subQuestion.quality}` : ""}`);
+      const tags = [
+        titleCase(subQuestion.articulation),
+        question.handsLabel,
+        minorLabel(subQuestion.minorType)
+      ].filter(Boolean);
+      return `${keyText}${tags.length ? ` · ${tags.join(" · ")}` : ""}`;
+    }).map(escapeHtml).join("; ");
+  }
+  return `${escapeHtml(question.displayedKey)}${question.articulationLabel ? ` · ${escapeHtml(question.articulationLabel)}` : ""}${question.handsLabel ? ` · ${escapeHtml(question.handsLabel)}` : ""}${question.minorTypeLabel ? ` · ${escapeHtml(question.minorTypeLabel)}` : ""}`;
+}
+
 function renderSetup() {
   const questions = EXAMS[state.grade];
   const done = gradeProgress(state.grade);
@@ -648,6 +745,7 @@ function renderSetup() {
 }
 
 function questionDisplay(question, pick, index, done) {
+  const subQuestions = subQuestionsFor(question, pick);
   return `<section id="exam-current" class="exam-question">
     <div class="exam-question-top">
       <span class="question-counter">Question ${index + 1} of ${EXAMS[state.grade].length}</span>
@@ -657,9 +755,7 @@ function questionDisplay(question, pick, index, done) {
     <h1 class="result-title">${escapeHtml(displayedKeys(question, pick))}</h1>
     <p class="section-subtitle">${escapeHtml(question.section)}</p>
     <div class="result-tags">
-      <span class="result-tag hand-tag">${escapeHtml(handLabel(pick.hands))}</span>
-      <span class="result-tag minor-type-tag"${pick.minorType ? "" : " hidden"}>${escapeHtml(minorLabel(pick.minorType))}</span>
-      <span class="result-tag articulation-tag"${pick.articulation ? "" : " hidden"}>${escapeHtml(titleCase(pick.articulation))}</span>
+      ${subQuestions.map((subQuestion) => `<span class="result-tag">${escapeHtml(subQuestionLabel(subQuestion, pick))}</span>`).join("")}
     </div>
     <div class="exam-fields">${fieldsMarkup(index, question, pick)}</div>
     ${state.user && !state.reviewOnly ? `<button class="completion-toggle${done ? " is-done" : ""}" data-action="toggle-done" data-index="${index}" aria-pressed="${done}"${done ? " disabled" : ""}>
@@ -743,28 +839,29 @@ function updateQuestionSummary(index, container) {
   const pick = state.picks[index];
   const target = container.querySelector(".row-result");
   if (target) target.textContent = questionSummary(question, pick, false);
-  updateFields(index, container);
+  updateFields(index, container, question);
   const title = container.querySelector(".result-title");
   if (title) title.textContent = displayedKeys(question, pick);
-  const hand = container.querySelector(".hand-tag");
-  if (hand) hand.textContent = handLabel(pick.hands);
-  const minorType = container.querySelector(".minor-type-tag");
-  if (minorType) {
-    minorType.textContent = minorLabel(pick.minorType);
-    minorType.hidden = !pick.minorType;
-  }
-  const articulation = container.querySelector(".articulation-tag");
-  if (articulation) {
-    articulation.textContent = titleCase(pick.articulation);
-    articulation.hidden = !pick.articulation;
-  }
+  const tags = container.querySelector(".result-tags");
+  if (tags) tags.innerHTML = subQuestionsFor(question, pick)
+    .map((subQuestion) => `<span class="result-tag">${escapeHtml(subQuestionLabel(subQuestion, pick))}</span>`).join("");
   updateDoneHighlights(index);
 }
 
-function updateFields(index, container) {
+function updateFields(index, container, question) {
+  const fields = container.querySelector(".question-fields, .exam-fields");
+  const existingKeys = [...container.querySelectorAll(".subquestion-fields")].map((group) => group.dataset.subquestionKey);
+  const selectedKeys = selectedKeysFor(question, state.picks[index]);
+  if (JSON.stringify(existingKeys) !== JSON.stringify(selectedKeys)) {
+    if (fields) fields.innerHTML = fieldsMarkup(index, question, state.picks[index]);
+    return;
+  }
   for (const select of container.querySelectorAll("select[data-field]")) {
     if (Number(select.dataset.index) !== index) continue;
-    const value = state.picks[index][select.dataset.field];
+    const setting = select.dataset.subquestionKey
+      ? state.picks[index].subQuestions.find((item) => item.key === select.dataset.subquestionKey)
+      : state.picks[index];
+    const value = setting[select.dataset.field];
     select.value = Array.isArray(value) ? value.join("|") : value;
   }
 }
@@ -825,7 +922,11 @@ function updatePickFromSelect(select) {
   const raw = select.value;
   if (field === "keys") state.picks[index][field] = raw ? raw.split("|") : [];
   else if (field === "variantIndex") state.picks[index][field] = raw === "" ? -1 : Number(raw);
-  else state.picks[index][field] = raw;
+  else if (select.dataset.subquestionKey) {
+    const setting = state.picks[index].subQuestions.find((item) => item.key === select.dataset.subquestionKey);
+    if (setting) setting[field] = raw;
+  } else state.picks[index][field] = raw;
+  if (field === "keys" || field === "variantIndex") synchronizeSubQuestions(EXAMS[state.grade][index], state.picks[index]);
   updateSetupRow(index);
   updateExamRow(index);
 }
